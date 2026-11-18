@@ -1,6 +1,6 @@
 # Moving secrets between machines, containers, pods, CI
 
-Trust and who-may-run-what: [permissions.md](permissions.md). Walkthroughs: [scenarios.md](scenarios.md).
+Trust and who-may-run-what: [permissions.md](permissions.md). Walkthroughs: [scenarios.md](scenarios.md). Per target: [github.md](github.md) · [kamal.md](kamal.md) · [ssh.md](ssh.md) · [export-import.md](export-import.md).
 
 | task | command |
 |---|---|
