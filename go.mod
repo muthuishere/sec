@@ -1,13 +1,13 @@
 module github.com/muthuishere/sec
 
-go 1.26.3
+go 1.26.11
 
 require (
 	filippo.io/age v1.3.1
 	github.com/aymanbagabas/go-pty v0.2.3
 	github.com/zalando/go-keyring v0.2.8
-	golang.org/x/crypto v0.51.0
-	golang.org/x/term v0.46.0
+	golang.org/x/crypto v0.59.0
+	golang.org/x/term v0.48.0
 )
 
 require (
@@ -16,5 +16,7 @@ require (
 	github.com/danieljoos/wincred v1.2.3 // indirect
 	github.com/godbus/dbus/v5 v5.2.2 // indirect
 	github.com/u-root/u-root v0.16.0 // indirect
-	golang.org/x/sys v0.48.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/tools v0.52.0 // indirect
 )
