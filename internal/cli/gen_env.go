@@ -23,7 +23,8 @@ func cmdGen(args []string) error {
 	length := fs.Int("len", 32, "length (chars, or bytes with --hex)")
 	noSym := fs.Bool("no-symbols", false, "letters+digits only")
 	hex := fs.Bool("hex", false, "hex token of --len random bytes")
-	save := fs.String("save", "", "store as this secret NAME")
+	save := fs.String("save", "", "store as this secret NAME; an existing NAME is replaced (old value kept as a retired version)")
+	noOverwrite := fs.Bool("no-overwrite", false, "refuse (exit 1, nothing generated or written) when --save NAME already exists")
 	env := fs.String("env", "", "also write to FILE=VAR (repeatable via comma)")
 	print := fs.Bool("print", false, "owner-only: print the value instead")
 	if _, err := parse(fs, args); err != nil {
@@ -47,6 +48,9 @@ func cmdGen(args []string) error {
 	if *save != "" {
 		if s, err = open(); err != nil {
 			return err
+		}
+		if _, err := s.Meta(s.WriteKey(*save)); err == nil && *noOverwrite {
+			return fmt.Errorf("%s already exists; --no-overwrite left it unchanged (sec rotate %s --gen replaces it and re-pushes its copies)", *save, *save)
 		}
 		if m, err = s.Set(*save, []byte(pw), "gen"); err != nil {
 			return err
