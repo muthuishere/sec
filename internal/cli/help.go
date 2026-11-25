@@ -164,7 +164,11 @@ var docs = map[string]helpDoc{
 	"where": {group: "audit",
 		syntax:   []string{"sec where NAME"},
 		examples: []string{"sec where DB_PW"},
-		next:     "sec rotate NAME"},
+		next:     "sec rotate NAME  ·  a stale record: sec unplace NAME TARGET"},
+	"unplace": {group: "audit",
+		syntax:   []string{"sec unplace NAME TARGET [--var VAR] [--all] [--dry] [--global]", "TARGET: a path, owner/repo, gh://owner/repo:env, a gcp project, or a remote as `sec where NAME` prints it"},
+		examples: []string{"sec unplace PLIVO_AUTH_TOKEN infra/vault/production/.env.production --var PLIVO_AUTH_TOKEN --global   # inside the project: the global record, not project@env", "sec unplace GH_TOKEN gh://owner/repo:prod --dry"},
+		next:     "drops only the record (audited): the secret and the placed copy are untouched; rotate / ok / set --place stop writing there"},
 	"logs": {group: "audit",
 		syntax:   []string{"sec logs [NAME | --name NAME] [--since 7d] [--action A] [-n 50] [--json]", "sec logs --retired [--json]      secrets with old versions still to revoke upstream", "sec logs --hub [-n N]            the hub's log"},
 		examples: []string{"sec logs DB_PW --since 7d", "sec logs --action sync.push", "sec logs --retired"},
@@ -179,7 +183,7 @@ var docs = map[string]helpDoc{
 		next:     "run the commands it lists"},
 
 	"rotate": {group: "rotate",
-		syntax:   []string{"sec rotate NAME [--gen | < new value] [--hook SCRIPT]", "sec rotate NAME --undo | --purge"},
+		syntax:   []string{"sec rotate NAME [--gen | < new value] [--hook SCRIPT]", "sec rotate NAME --undo | --purge", "refuses (vault unchanged) when a placed copy belongs to the same name in another scope, or now holds a value sec did not put there; fix with sec unplace, or --overwrite-drifted"},
 		examples: []string{"sec rotate DB_PW --gen --hook ./alter-user.sh", "sec rotate API_KEY   # paste the new one", "sec rotate API_KEY --purge"},
 		next:     "revoke the old value upstream (rotate prints where)"},
 

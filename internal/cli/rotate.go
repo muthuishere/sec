@@ -67,6 +67,7 @@ func cmdRotate(args []string) error {
 	hook := fs.String("hook", "", "script run with SEC_NAME/SEC_NEW_VALUE/SEC_OLD_VALUE in env to apply the change at the source")
 	undo := fs.Bool("undo", false, "bring back the previous version and re-place it")
 	purge := fs.Bool("purge", false, "drop retired ciphertexts (after you revoked them upstream)")
+	overwriteDrifted := fs.Bool("overwrite-drifted", false, "push even to placed files that now hold a different value (normally refused)")
 	rest, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -104,6 +105,15 @@ func cmdRotate(args []string) error {
 		if err != nil {
 			return err
 		}
+		if c := scopeConflicts(s, m); len(c) > 0 && !*overwriteDrifted {
+			return conflictError(m, c)
+		}
+		if cur, err := s.Get(name); err == nil && !*overwriteDrifted {
+			if d := driftedFiles(m, string(cur)); len(d) > 0 {
+				s.Audit("rotate.refused-drift", ag, []string{name}, map[string]string{"files": fmt.Sprint(len(d))})
+				return driftError(m, d)
+			}
+		}
 		m, err = s.Set(name, old, "undo")
 		if err != nil {
 			return err
@@ -117,6 +127,16 @@ func cmdRotate(args []string) error {
 	oldVal, err := s.Get(name)
 	if err != nil {
 		return err
+	}
+	if !*overwriteDrifted {
+		if c := scopeConflicts(s, m); len(c) > 0 {
+			s.Audit("rotate.refused-scope", ag, []string{name}, map[string]string{"placements": fmt.Sprint(len(c))})
+			return conflictError(m, c)
+		}
+		if d := driftedFiles(m, string(oldVal)); len(d) > 0 {
+			s.Audit("rotate.refused-drift", ag, []string{name}, map[string]string{"files": fmt.Sprint(len(d))})
+			return driftError(m, d)
+		}
 	}
 	var newVal []byte
 	if *useGen {

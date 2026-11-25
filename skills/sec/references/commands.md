@@ -24,5 +24,6 @@ Exact syntax: `sec help <cmd>`. Moving secrets to other machines: [moving.md](mo
 | where a secret lives / was used | `sec where NAME` · `sec logs NAME --since 7d` |
 | leak suspected | `sec where NAME` + `sec logs NAME --since 7d`, then rotate |
 | replace a value everywhere | `sec rotate NAME --gen [--hook s.sh]`, or owner pastes: `sec rotate NAME` |
+| rotate refused: "belong to the same name in another scope" / "hold a different value" | a placement is stale (e.g. the global name still points at the production `.env` that `project@production:NAME` owns). Drop the record: `sec unplace NAME TARGET [--var VAR]` (`--dry` first; inside a project a bare NAME means its `project@env:NAME`, so add `--global` for the global record; never deletes the secret or the copy). `--overwrite-drifted` only when the owner confirms that copy really is NAME's. `sec ok` and `set --place` skip such copies the same way |
 | is everything in sync | `sec ok --dry` (report) · `sec ok` (re-push stale copies only) |
 | local TLS | `mkcert host` (not sec), then `sec set TLS --from ./certs` |

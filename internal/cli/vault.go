@@ -116,6 +116,16 @@ func cmdSet(args []string) error {
 		fmt.Println("  note: this value transited an agent — consider `sec rotate " + name + "` once the real source can mint a new one")
 	}
 	if *placeAll {
+		if c := scopeConflicts(s, m); len(c) > 0 {
+			return fmt.Errorf("stored, but not placed: %w", conflictError(m, c))
+		}
+		if m.Version > 1 {
+			if prev, err := s.GetVersion(name, m.Version-1); err == nil {
+				if d := driftedFiles(m, string(prev)); len(d) > 0 {
+					return fmt.Errorf("stored, but not placed: %w", driftError(m, d))
+				}
+			}
+		}
 		reportPlacements(place.Apply(s, m, string(val), s.Resolve))
 	}
 	return nil
