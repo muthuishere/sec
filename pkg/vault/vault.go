@@ -13,10 +13,14 @@
 //	bundle, err := v.Export([]string{"DB_PASSWORD"}, otherVault.PublicKey())
 //	imported, err := otherVault.Import(bundle)
 //
+//	bundle, err := v.ExportWithPassword(nil, password)  // nil = every entry
+//	imported, err := anyVault.ImportWithPassword(bundle, password)
+//
 // Every value is age-encrypted on disk, one file per entry, and old versions
-// are kept until purged. Export is always sealed to a recipient's public key:
-// there is no plaintext dump. Every read and write goes to the vault's audit
-// log under the caller's label (WithCaller / OpenAs).
+// are kept until purged. Export is always sealed, to a recipient's public key
+// or to a password that is never empty: there is no plaintext dump. Every
+// read and write goes to the vault's audit log under the caller's label
+// (WithCaller / OpenAs).
 //
 // A vault opened by path (Create, OpenDir) is self-contained: names mean
 // exactly what you pass, and the CLI owner's environment (SEC_IDENTITY,
@@ -24,7 +28,8 @@
 // it is the user's own sec vault, resolved exactly as the sec CLI does.
 //
 // The on-disk format and the export bundles are the CLI's own, so
-// `sec import` reads a bundle from Export and Import reads `sec export --for`.
+// `sec import` reads a bundle from Export or ExportWithPassword, and Import /
+// ImportWithPassword read `sec export --for` / `sec export --password`.
 package vault
 
 import (
@@ -47,6 +52,13 @@ var ErrClosed = errors.New("vault is closed")
 
 // ErrNotFound is returned when an entry does not exist.
 var ErrNotFound = errors.New("no such entry")
+
+// ErrNeedsPassword is returned by Import for a password-locked bundle.
+var ErrNeedsPassword = store.ErrNeedsPassword
+
+// ErrWrongPassword is returned by ImportWithPassword when the password does
+// not open the bundle.
+var ErrWrongPassword = store.ErrWrongPassword
 
 // ErrExists is returned by Create when dir already holds a vault.
 var ErrExists = errors.New("already exists")
@@ -309,6 +321,25 @@ func (v *Vault) Info(name string) (Entry, error) {
 // PublicKey (age1…). Only that vault can open the result, so it is safe to
 // send over any channel. No names means every entry.
 func (v *Vault) Export(names []string, recipient string) ([]byte, error) {
+	return v.export(names, "to", recipient, func(items []store.SharedItem) ([]byte, error) {
+		return store.Seal(recipient, items)
+	})
+}
+
+// ExportWithPassword locks the current values of names with a password, so
+// anyone given the password can import them, with no key exchange. A password
+// is always required: an empty, blank or short one (under
+// store.MinPasswordLen characters) is refused. No names means every entry.
+func (v *Vault) ExportWithPassword(names []string, password string) ([]byte, error) {
+	if err := store.CheckPassword(password); err != nil {
+		return nil, err
+	}
+	return v.export(names, "with", "password", func(items []store.SharedItem) ([]byte, error) {
+		return store.SealPassword(password, items)
+	})
+}
+
+func (v *Vault) export(names []string, auditKey, auditVal string, seal func([]store.SharedItem) ([]byte, error)) ([]byte, error) {
 	s, err := v.lock()
 	if err != nil {
 		return nil, err
@@ -331,29 +362,46 @@ func (v *Vault) Export(names []string, recipient string) ([]byte, error) {
 		}
 		items = append(items, store.SharedItem{Name: m.Name, Kind: m.Kind, Value: val})
 	}
-	out, err := store.Seal(recipient, items)
+	out, err := seal(items)
 	if err != nil {
 		return nil, err
 	}
-	s.Audit("lib.export", v.caller, names, map[string]string{"to": recipient})
+	s.Audit("lib.export", v.caller, names, map[string]string{auditKey: auditVal})
 	return out, nil
 }
 
 // Import opens a bundle sealed to this vault (by Export, or `sec export
 // --for`) and stores each entry as its new current version. It returns the
-// names stored.
+// names stored. A password-locked bundle returns ErrNeedsPassword: use
+// ImportWithPassword.
 func (v *Vault) Import(bundle []byte) ([]string, error) {
+	return v.importItems("key", func(s *store.Store) ([]store.SharedItem, error) { return s.Open(bundle) })
+}
+
+// ImportWithPassword opens a password-locked bundle (from ExportWithPassword
+// or `sec export --password`) and stores each entry. A wrong password returns
+// ErrWrongPassword.
+func (v *Vault) ImportWithPassword(bundle []byte, password string) ([]string, error) {
+	return v.importItems("password", func(*store.Store) ([]store.SharedItem, error) {
+		return store.OpenPassword(bundle, password)
+	})
+}
+
+func (v *Vault) importItems(how string, open func(*store.Store) ([]store.SharedItem, error)) ([]string, error) {
 	s, err := v.lock()
 	if err != nil {
 		return nil, err
 	}
 	defer v.mu.Unlock()
-	items, err := s.Open(bundle)
+	items, err := open(s)
 	if err != nil {
 		return nil, err
 	}
 	var names []string
 	for _, it := range items {
+		if err := store.ValidName(it.Name); err != nil {
+			return names, err
+		}
 		m, err := s.Set(it.Name, it.Value, "import by "+v.caller)
 		if err != nil {
 			return names, err
@@ -366,7 +414,7 @@ func (v *Vault) Import(bundle []byte) ([]string, error) {
 		}
 		names = append(names, m.Name)
 	}
-	s.Audit("lib.import", v.caller, names, nil)
+	s.Audit("lib.import", v.caller, names, map[string]string{"with": how})
 	return names, nil
 }
 

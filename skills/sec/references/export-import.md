@@ -31,11 +31,29 @@ They get a **copy**: a value changed later does not follow. Export again, or use
 ([moving.md](moving.md)). A Go program does the same with `v.Export(nil, key)` /
 `v.Import(bundle)` ([library.md](library.md)); the bundles are interchangeable.
 
+## With a password (no key swap)
+
+When the other side has no sec key yet, or a key swap is too much:
+
+```bash
+sec export --password --out all.sec      # owner; types a password twice (or SEC_PASSWORD)
+sec import all.sec                       # them; asks for the password
+```
+
+- A password is **always** required: empty, blank or under 8 characters is refused, and nothing
+  is written.
+- Send the password on a different channel than the file. The file is only as strong as the
+  password; a key-sealed export (`--for`) is stronger.
+- No terminal (script, agent): the password comes from `SEC_PASSWORD`. Keep it in sec and inject
+  it, never type it into a command: `sec run BUNDLE_PW=SEC_PASSWORD -- sec import all.sec`.
+- Go: `v.ExportWithPassword(names, pw)` / `v.ImportWithPassword(bundle, pw)`
+  ([library.md](library.md)); the files are interchangeable with the CLI's.
+
 ## Export to their key, not your vault key
 
 | situation | use |
 |---|---|
-| teammate, server, CI, a friend | `sec export --for` their key |
+| teammate, server, CI, a friend | `sec export --for` their key, or `--password` when they have no key yet |
 | the owner's own second laptop | `sec identity export`, or `sec export --for` |
 | backup | `sec identity export` into a password manager |
 | ongoing team sharing | `sec hub` |

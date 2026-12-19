@@ -244,3 +244,55 @@ func TestFolderAndUserVaultAreTheSameFormat(t *testing.T) {
 		t.Fatalf("user vault as folder vault: %q, %v", got, err)
 	}
 }
+
+func TestExportImportWithPassword(t *testing.T) {
+	a, _ := dirVault(t, "alice")
+	defer a.Close()
+	b, err := Create(filepath.Join(t.TempDir(), "bob"), WithBackend(File))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	a.Set("API_KEY", "fake-value-123")
+	a.Set("DB_PW", "fake-db-pw")
+
+	bundle, err := a.ExportWithPassword(nil, "correct horse")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Import(bundle); !errors.Is(err, ErrNeedsPassword) {
+		t.Fatalf("Import of a password bundle: want ErrNeedsPassword, got %v", err)
+	}
+	if _, err := b.ImportWithPassword(bundle, "wrong horse!"); !errors.Is(err, ErrWrongPassword) {
+		t.Fatalf("want ErrWrongPassword, got %v", err)
+	}
+	if b.Has("API_KEY") {
+		t.Fatal("a wrong password still imported")
+	}
+	names, err := b.ImportWithPassword(bundle, "correct horse")
+	if err != nil || len(names) != 2 {
+		t.Fatalf("import: %v %v", names, err)
+	}
+	if got, _ := b.Get("DB_PW"); got != "fake-db-pw" {
+		t.Fatalf("DB_PW: %q", got)
+	}
+	// any vault with the password opens it, including the sender's own
+	if _, err := a.ImportWithPassword(bundle, "correct horse"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPasswordExportNeverWithoutPassword(t *testing.T) {
+	v, _ := dirVault(t, "a")
+	defer v.Close()
+	v.Set("K", "fake")
+	for _, pw := range []string{"", "   ", "short"} {
+		if _, err := v.ExportWithPassword(nil, pw); err == nil {
+			t.Fatalf("ExportWithPassword(%q) must be refused", pw)
+		}
+	}
+	key, _ := v.Export(nil, v.PublicKey())
+	if _, err := v.ImportWithPassword(key, "correct horse"); err == nil {
+		t.Fatal("ImportWithPassword must refuse a key-sealed bundle")
+	}
+}

@@ -43,8 +43,18 @@ bundle, _ := alice.Export(nil, pub)    // nil = every entry, or []string{"API_KE
 names, _ := bob.Import(bundle)         // only bob's vault can open the bundle
 ```
 
-Same format as `sec export --for` / `sec import`, so the CLI and the library read each other's
-bundles. Library `Export` is **not** owner-gated like `sec export`: the program already holds the
+With a password instead of a key swap (a password is always required: empty or under 8
+characters is refused):
+
+```go
+bundle, _ := alice.ExportWithPassword(nil, pw)   // pw from the program, never a literal
+names, _ := bob.ImportWithPassword(bundle, pw)   // vault.ErrWrongPassword on a wrong one
+```
+
+`Import` of a password bundle returns `vault.ErrNeedsPassword`.
+
+Same formats as `sec export --for` / `--password` and `sec import`, so the CLI and the library
+read each other's bundles. Library `Export` is **not** owner-gated like `sec export`: the program already holds the
 vault. Every get, set, delete, export and import is audited (`lib.*` in `sec logs`).
 
 ## Keep values out of output

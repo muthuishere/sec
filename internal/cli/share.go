@@ -2,8 +2,11 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
+
+	"golang.org/x/term"
 
 	"github.com/muthuishere/sec/internal/owner"
 	"github.com/muthuishere/sec/internal/store"
@@ -64,9 +67,99 @@ func isSealed(b []byte) bool {
 	return bytes.HasPrefix(bytes.TrimSpace(b), []byte("-----BEGIN AGE ENCRYPTED FILE-----"))
 }
 
-// importSealed stores every secret in a sealed export addressed to this vault.
+// exportPassword writes names locked with a password: whoever has the
+// password, and only them, can import the file. No key exchange.
+func exportPassword(s *store.Store, names []string, out string) error {
+	pw, err := readBundlePassword(true)
+	if err != nil {
+		return err
+	}
+	items, err := collectItems(s, names)
+	if err != nil {
+		return err
+	}
+	locked, err := store.SealPassword(pw, items)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(out, locked, 0o600); err != nil {
+		return err
+	}
+	s.Audit("export.password", owner.Agent(), names, map[string]string{"file": out})
+	fmt.Printf("✓ %d secret(s) locked with your password → %s\n  on the other machine: sec import %s   (asks for the password)\n  send the password on a different channel than the file\n", len(names), out, out)
+	return nil
+}
+
+// readBundlePassword gets the password for a password export or import:
+// SEC_PASSWORD if set (scripts: sec run MY_PW=SEC_PASSWORD -- sec import x.sec),
+// else a masked prompt at a terminal, typed twice when creating. Never empty.
+func readBundlePassword(create bool) (string, error) {
+	if pw := os.Getenv("SEC_PASSWORD"); pw != "" {
+		if create {
+			return pw, store.CheckPassword(pw)
+		}
+		return pw, nil
+	}
+	fd := int(os.Stdin.Fd())
+	if !term.IsTerminal(fd) {
+		return "", errors.New("this needs a password: type it at a terminal, or set SEC_PASSWORD (from sec: sec run MY_PW=SEC_PASSWORD -- sec import FILE)")
+	}
+	b, err := readMasked(fd, os.Stdin, os.Stderr, "password (input masked): ")
+	if err != nil {
+		return "", err
+	}
+	pw := string(b)
+	if !create {
+		if pw == "" {
+			return "", errors.New("a password is required")
+		}
+		return pw, nil
+	}
+	if err := store.CheckPassword(pw); err != nil {
+		return "", err
+	}
+	again, err := readMasked(fd, os.Stdin, os.Stderr, "again (input masked): ")
+	if err != nil {
+		return "", err
+	}
+	if string(again) != pw {
+		return "", errors.New("the two passwords differ; nothing written")
+	}
+	return pw, nil
+}
+
+func collectItems(s *store.Store, names []string) ([]store.SharedItem, error) {
+	items := make([]store.SharedItem, 0, len(names))
+	for _, n := range names {
+		m, err := s.Meta(n)
+		if err != nil {
+			return nil, fmt.Errorf("%s: no such secret", n)
+		}
+		val, err := s.Get(n)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, store.SharedItem{Name: m.Name, Kind: m.Kind, Value: val})
+	}
+	return items, nil
+}
+
+// importSealed stores every secret in a sealed export addressed to this
+// vault, or in a password-locked one (asking for the password).
 func importSealed(s *store.Store, path string, b []byte) error {
-	items, err := s.Open(b)
+	var items []store.SharedItem
+	var err error
+	how := "key"
+	if store.IsPasswordBundle(b) {
+		how = "password"
+		pw, perr := readBundlePassword(false)
+		if perr != nil {
+			return perr
+		}
+		items, err = store.OpenPassword(b, pw)
+	} else {
+		items, err = s.Open(b)
+	}
 	if err != nil {
 		return err
 	}
@@ -86,6 +179,6 @@ func importSealed(s *store.Store, path string, b []byte) error {
 		names = append(names, it.Name)
 		fmt.Printf("✓ %s stored (v%d)\n", it.Name, m.Version)
 	}
-	s.Audit("import.sealed", owner.Agent(), names, map[string]string{"file": path})
+	s.Audit("import.sealed", owner.Agent(), names, map[string]string{"file": path, "with": how})
 	return nil
 }
