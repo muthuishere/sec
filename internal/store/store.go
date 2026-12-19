@@ -272,7 +272,16 @@ type Store struct {
 	identity   *age.X25519Identity
 	recipients []age.Recipient
 	backend    Backend
+	// exact: a vault opened by path through the library. Names are used as
+	// given (no project@env context), and the process-wide SEC_IDENTITY and
+	// hub overlay are ignored: they belong to the CLI owner's own vault.
+	exact bool
+	// idOverride: an age key handed in by the caller (OpenAt), tried first.
+	idOverride string
 }
+
+// Exact reports whether this vault was opened by path (see OpenAt).
+func (s *Store) Exact() bool { return s.exact }
 
 // Backend reports where this vault's identity is kept.
 func (s *Store) BackendName() Backend { return s.backend }
@@ -322,7 +331,7 @@ func (s *Store) metaPath(key string) string { d, n := s.dirOf(key); return filep
 // is itself; a bare NAME is the first of project@env:NAME, project:NAME,
 // NAME (in the current context) that exists — or NAME when none does.
 func (s *Store) Key(name string) string {
-	if strings.Contains(name, ":") {
+	if s.exact || strings.Contains(name, ":") {
 		return name
 	}
 	for _, q := range candidates(name) {
@@ -339,7 +348,7 @@ func (s *Store) Key(name string) string {
 // WriteKey is the key a write of name goes to: a bare NAME lands in the
 // current context's project@env.
 func (s *Store) WriteKey(name string) string {
-	if strings.Contains(name, ":") {
+	if s.exact || strings.Contains(name, ":") {
 		return name
 	}
 	return QualifiedName(CurrentContext().Scope(), name)
@@ -355,7 +364,28 @@ func Initialized() bool {
 // (empty = DefaultBackend). importFrom, if set, is an existing age identity
 // file to adopt instead of generating one.
 func Init(importFrom string, backend Backend) (*Store, error) {
-	s := &Store{Home: Home()}
+	return initAt(Home(), importFrom, backend, false, nil)
+}
+
+// InitAt creates a vault in dir (made if missing) for the library: names are
+// exact and the process environment is not consulted. identity, when set, is
+// an existing age key to use instead of generating one.
+func InitAt(dir string, backend Backend, identity string) (*Store, error) {
+	home, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	var id *age.X25519Identity
+	if identity != "" {
+		if id, err = parseIdentity(identity); err != nil {
+			return nil, err
+		}
+	}
+	return initAt(home, "", backend, true, id)
+}
+
+func initAt(home, importFrom string, backend Backend, exact bool, given *age.X25519Identity) (*Store, error) {
+	s := &Store{Home: home, exact: exact}
 	if _, err := os.Stat(s.markerPath()); err == nil {
 		return nil, fmt.Errorf("already initialised: %s", s.Home)
 	}
@@ -376,8 +406,10 @@ func Init(importFrom string, backend Backend) (*Store, error) {
 	if err := os.MkdirAll(s.vaultDir(), 0o700); err != nil {
 		return nil, err
 	}
-	var id *age.X25519Identity
-	if importFrom != "" {
+	id := given
+	if id != nil {
+		// handed in by the caller (InitAt)
+	} else if importFrom != "" {
 		b, err := os.ReadFile(importFrom)
 		if err != nil {
 			return nil, err
@@ -409,6 +441,9 @@ func Init(importFrom string, backend Backend) (*Store, error) {
 			return nil, err
 		}
 	}
+	if exact {
+		return OpenAt(home, "")
+	}
 	return Open()
 }
 
@@ -421,7 +456,24 @@ func ReadOnly() bool { return os.Getenv("SEC_READONLY") == "1" }
 
 // Open loads the identity (env, keyring, or file) and the recipients list.
 func Open() (*Store, error) {
-	s := &Store{Home: Home()}
+	return openStore(&Store{Home: Home()})
+}
+
+// OpenAt opens the vault in dir for the library (exact names, environment
+// ignored). identity, when set, is the vault's age key and is tried first;
+// otherwise the key is found where InitAt put it (keyring or identity.txt).
+func OpenAt(dir, identity string) (*Store, error) {
+	home, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := os.Stat(filepath.Join(home, "recipients.txt")); err != nil {
+		return nil, fmt.Errorf("no vault at %s", home)
+	}
+	return openStore(&Store{Home: home, exact: true, idOverride: identity})
+}
+
+func openStore(s *Store) (*Store, error) {
 	id, backend, err := s.loadIdentity()
 	if err != nil {
 		return nil, err
@@ -491,7 +543,7 @@ func (s *Store) Exists(name string) bool {
 	if ValidName(name) != nil {
 		return false
 	}
-	if _, ok := overlayGet(s.Key(name)); ok {
+	if _, ok := overlayGet(s.Key(name)); ok && !s.exact {
 		return true
 	}
 	_, err := os.Stat(s.cipherPath(s.Key(name), 0))
@@ -562,7 +614,7 @@ func (s *Store) GetVersion(name string, version int) ([]byte, error) {
 	if err := ValidName(name); err != nil {
 		return nil, err
 	}
-	if v, ok := overlayGet(s.Key(name)); ok && version == 0 {
+	if v, ok := overlayGet(s.Key(name)); ok && version == 0 && !s.exact {
 		return []byte(v), nil
 	}
 	f, err := os.Open(s.cipherPath(s.Key(name), version))

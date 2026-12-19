@@ -15,7 +15,7 @@ func init() {
 	register("gen", "generate a password/token straight into the vault and/or a .env — never shown", cmdGen)
 	register("env", "env list | env ls FILE — which dotenv files exist and their keys, without reading values", cmdEnv)
 	register("import", "import a .env (every KEY=value; file becomes a placement) or a sealed export from another sec", cmdImport)
-	register("export", "owner-only: seal secrets for another sec (--for KEY), or write a plaintext .env (--confirm)", cmdExport)
+	register("export", "owner-only: seal secrets for another sec (--for KEY), lock them with a password (--password), or write a plaintext .env (--confirm)", cmdExport)
 }
 
 func cmdGen(args []string) error {
@@ -23,7 +23,8 @@ func cmdGen(args []string) error {
 	length := fs.Int("len", 32, "length (chars, or bytes with --hex)")
 	noSym := fs.Bool("no-symbols", false, "letters+digits only")
 	hex := fs.Bool("hex", false, "hex token of --len random bytes")
-	save := fs.String("save", "", "store as this secret NAME")
+	save := fs.String("save", "", "store as this secret NAME; an existing NAME is replaced (old value kept as a retired version)")
+	noOverwrite := fs.Bool("no-overwrite", false, "refuse (exit 1, nothing generated or written) when --save NAME already exists")
 	env := fs.String("env", "", "also write to FILE=VAR (repeatable via comma)")
 	print := fs.Bool("print", false, "owner-only: print the value instead")
 	if _, err := parse(fs, args); err != nil {
@@ -47,6 +48,9 @@ func cmdGen(args []string) error {
 	if *save != "" {
 		if s, err = open(); err != nil {
 			return err
+		}
+		if _, err := s.Meta(s.WriteKey(*save)); err == nil && *noOverwrite {
+			return fmt.Errorf("%s already exists; --no-overwrite left it unchanged (sec rotate %s --gen replaces it and re-pushes its copies)", *save, *save)
 		}
 		if m, err = s.Set(*save, []byte(pw), "gen"); err != nil {
 			return err
@@ -165,7 +169,7 @@ func cmdImport(args []string) error {
 			return err
 		}
 		if !isSealed(b) {
-			return fmt.Errorf("sec import - takes only a sealed export (sec export --for / sec sync)")
+			return fmt.Errorf("sec import - takes only a sealed export (sec export --for / --password, sec sync)")
 		}
 		s, err := open()
 		if err != nil {
@@ -272,11 +276,18 @@ func cmdExport(args []string) error {
 	out := fs.String("out", "", "output .env path (0600)")
 	only := fs.String("only", "", "comma-separated names (default all)")
 	forKey := fs.String("for", "", "seal for another sec (its `sec id` key, or a saved name) instead of writing plaintext")
+	password := fs.Bool("password", false, "lock with a password you type (twice); whoever has it runs: sec import FILE")
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
-	if *out == "" || (!*confirm && *forKey == "") {
-		return fmt.Errorf("usage: sec export --out FILE --for KEY [--only A,B]   sealed for another sec (it runs: sec import FILE)\n       sec export --out FILE --confirm [--only A,B]  plaintext .env  (owner-only)")
+	modes := 0
+	for _, on := range []bool{*confirm, *forKey != "", *password} {
+		if on {
+			modes++
+		}
+	}
+	if *out == "" || modes != 1 {
+		return fmt.Errorf("usage: sec export --out FILE --for KEY [--only A,B]    sealed for another sec (it runs: sec import FILE)\n       sec export --out FILE --password [--only A,B]  locked with a password (it runs: sec import FILE)\n       sec export --out FILE --confirm [--only A,B]   plaintext .env  (owner-only)\n  pick exactly one of --for, --password, --confirm")
 	}
 	if err := requireOwner("export"); err != nil {
 		return err
@@ -293,6 +304,9 @@ func cmdExport(args []string) error {
 	}
 	if *forKey != "" {
 		return exportSealed(s, names, *forKey, *out)
+	}
+	if *password {
+		return exportPassword(s, names, *out)
 	}
 	vals, err := s.Resolve(names)
 	if err != nil {

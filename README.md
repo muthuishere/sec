@@ -29,6 +29,7 @@ sec sync DB_PW docker://api --install                      # …or a container /
 sec sync DB_PW ssh://web+docker://api                      # ssh in, then into a container (+podman://, +k8s://)
 sec sync DB_PW --from ssh://hetzner                        # …and back
 sec export --only DB_PW --for age1… --out x.sec            # another sec with no connection → sec import x.sec
+sec export --password --out all.sec                         # or locked with a password (never empty), no key swap
 sec remote status ssh://hetzner                            # sec there: version vs this one, vault y/n
 sec remote upgrade ssh://hetzner                           # bring it to this build; keeps sec.prev, rolls back on failure
                                                            # (install/upgrade/sync --install also put the agent skill there)
@@ -136,9 +137,30 @@ run next — and a wrong usage prints the closest correct command.
 - **Read-only vaults**: `SEC_READONLY=1` (CI jobs, e2e test runs) allows only commands that use
   values — `ls run exec render seal keys where logs env id use project` — and refuses every
   write, in the CLI and in the Go package.
-- **Go package**: `github.com/muthuishere/sec/pkg/vault` — `Open`/`OpenAs(caller)`, `Get`,
-  `Set`, `List`, `Has`, `Redact`, `NewRedactor`. Same vault, identity and headless rules as the CLI;
-  no export path; every `Get`/`Set` audited with the caller label.
+- **Go library**: `github.com/muthuishere/sec/pkg/vault` — sec embedded in a Go program, same
+  vault format as the CLI (a vault made by either opens with the other):
+
+  ```go
+  v, _ := vault.Create("./myvault")      // or vault.OpenDir(dir), or vault.Open() for the CLI's vault
+  defer v.Close()                        // later calls return vault.ErrClosed
+  v.Set("API_KEY", value)
+  key, _ := v.Get("API_KEY")             // also List, Has, Info, Delete
+  bundle, _ := v.Export(nil, otherVault.PublicKey())  // nil = every entry; same format as sec export --for
+  otherVault.Import(bundle)
+  bundle, _ = v.ExportWithPassword(nil, pw)          // or a password: never empty, 8+ characters
+  anyVault.ImportWithPassword(bundle, pw)            // same format as sec export --password
+  clean := vault.Redact(out, map[string]string{"API_KEY": key})
+  ```
+
+  The key goes to the OS keyring on macOS/Windows by default, filed under the folder's full path,
+  so a moved keyring vault no longer opens. `WithBackend(vault.File)` keeps the key in the vault
+  folder instead (copy the folder, the vault moves);
+  `WithIdentity(key)` opens with a key you hold; `WithCaller(name)` / `OpenAs(name)` labels the
+  audit log, where every read, write, delete, export and import is recorded. Unlike `sec export`, library
+  `Export` is not owner-gated: the calling program already holds the vault.
+  [Docs](https://muthuishere.github.io/sec/docs.html#go) ·
+  CLI vs library vs agent skill: [three ways in](https://muthuishere.github.io/sec/docs.html#three-ways) ·
+  sec vs vsync: [compare](https://muthuishere.github.io/sec/compare.html#vsync).
 - **`sec get NAME --out FILE`**: for a program/daemon with no TTY — the raw value goes to a new
   0600 file (O_EXCL: an existing file or symlink is refused), never to stdout; open to agents like
   `render`, audited as `get.out`.
@@ -169,7 +191,7 @@ run next — and a wrong usage prints the closest correct command.
   key whose public key doesn't match the vault's.
   `sec identity` shows which; `sec identity move --to keyring|file` switches (verifies the new
   location reads back *before* removing the old copy); `sec identity export --out f --confirm`
-  makes a backup for a password manager. Another machine: `sec sync NAMES WHERE` or `sec export --for KEY`.
+  makes a backup for a password manager. Another machine: `sec sync NAMES WHERE`, `sec export --for KEY`, or `sec export --password`.
   What the keyring buys: no plaintext key on disk, so a disk image, a Time Machine backup or an
   `rclone` of the wrong directory doesn't carry it. It does **not** stop a process running as you
   from asking the keyring — that exposure is identical to a 0600 file.
@@ -234,5 +256,5 @@ audit line for every use make the silly attempt visible, not impossible.
 
 ## Layout
 
-`cmd/sec` · `internal/{store,tmpl,redact,execx,gen,envfile,cert,place,owner,cli,detect,agentpty}` ·
-`skills/sec/` (`SKILL.md` is a short index; `references/*.md` hold commands, moving, permissions, projects, identity and `scenarios.md` (worked flows)) · `hooks/` (rotation hooks: postgres, aws-iam) · `scripts/smoke.sh`.
+`cmd/sec` · `pkg/vault` (the Go library) · `internal/{store,tmpl,redact,execx,gen,envfile,cert,place,owner,cli,detect,agentpty}` ·
+`skills/sec/` (`SKILL.md` is a short index; `references/*.md` hold commands, moving, export-import, ssh, github, kamal, library, permissions, projects, identity and `scenarios.md` (worked flows)) · `site/` (the docs site) · `hooks/` (rotation hooks: postgres, aws-iam) · `scripts/smoke.sh`.

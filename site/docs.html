@@ -51,6 +51,7 @@
       <div class="toc-group"><b><a href="#quickstart">2 · Quickstart</a></b>
         <a href="#init">init</a></div>
       <div class="toc-group"><b><a href="#concepts">3 · Concepts</a></b>
+        <a href="#three-ways">CLI · library · skill</a>
         <a href="#vault">vault &amp; identity</a> <a href="#owner">owner vs agent</a>
         <a href="#redaction">redaction</a> <a href="#ledger">placements</a>
         <a href="#project">projects &amp; envs</a></div>
@@ -63,7 +64,7 @@
       <div class="toc-group"><b><a href="#move">6 · Move</a></b>
         <a href="#move-table">which verb?</a> <a href="#sync">sync</a> <a href="#routes">routes &amp; + chains</a>
         <a href="#push">push</a> <a href="#target">target</a> <a href="#remote">remote</a>
-        <a href="#export">export</a> <a href="#id">id</a> <a href="#hub">hub</a></div>
+        <a href="#export">export</a> <a href="#export-all">send everything</a> <a href="#export-password">with a password</a> <a href="#id">id</a> <a href="#hub">hub</a></div>
       <div class="toc-group"><b><a href="#audit-rotate">7 · Audit &amp; rotate</a></b>
         <a href="#where">where</a> <a href="#logs">logs</a>
         <a href="#keys">keys</a> <a href="#ok">ok</a> <a href="#rotate">rotate</a></div>
@@ -71,7 +72,8 @@
         <a href="#skill">skill</a> <a href="#deny">deny rules</a>
         <a href="#hook">hook</a></div>
       <div class="toc-group"><b><a href="#readonly">9 · CI / read-only</a></b></div>
-      <div class="toc-group"><b><a href="#go">10 · Go package</a></b></div>
+      <div class="toc-group"><b><a href="#go">10 · Go library</a></b>
+        <a href="#go-use">use a vault</a> <a href="#go-share">export · import</a> <a href="#go-redact">redact</a></div>
       <div class="toc-group"><b><a href="#owner-only">11 · Owner-only matrix</a></b></div>
       <div class="toc-group"><b><a href="#threat">12 · Threat model</a></b>
         <a href="#identity">identity</a></div>
@@ -151,6 +153,41 @@ sec init --backend file          # servers, containers, CI</pre>
 
     <!-- 3 -->
     <h2 id="concepts">3 · Concepts</h2>
+
+    <h3 id="three-ways">Three ways in: CLI, library, agent skill</h3>
+    <p>One vault, three ways to use it. A vault made by any of them opens with the others.</p>
+    <table class="docs-table">
+      <thead><tr><th>Way in</th><th>For</th><th>What it is</th></tr></thead>
+      <tbody>
+        <tr><td><b>CLI</b> — <code>sec</code></td><td>people, scripts, CI</td><td>Everything: store, run work with secrets, push copies, rotate, audit, team hub.</td></tr>
+        <tr><td><b>Library</b> — <a href="#go"><code>pkg/vault</code></a></td><td>Go programs that embed a vault</td><td>The core: create / open / close a vault, entries, sealed export / import, redaction.</td></tr>
+        <tr><td><b>Agent skill</b> — <a href="#skill"><code>sec skill install</code></a></td><td>Claude, Codex and other agents</td><td>Teaches the agent to use the CLI through <code>{{NAME}}</code>, so it never sees a value. Ships inside the binary.</td></tr>
+      </tbody>
+    </table>
+    <table class="docs-table">
+      <thead><tr><th>Task</th><th>CLI</th><th>Library</th></tr></thead>
+      <tbody>
+        <tr><td>Make a vault</td><td><code>sec init</code></td><td><code>vault.Create(dir)</code></td></tr>
+        <tr><td>Open it</td><td>automatic (<code>~/.config/sec</code>)</td><td><code>vault.OpenDir(dir)</code>, or <code>vault.Open()</code> for the CLI's vault</td></tr>
+        <tr><td>Store</td><td><code>sec set NAME</code></td><td><code>v.Set(name, value)</code></td></tr>
+        <tr><td>Read</td><td><code>sec run NAME -- cmd</code> · <code>sec get NAME --out f</code></td><td><code>v.Get(name)</code></td></tr>
+        <tr><td>List · check</td><td><code>sec ls</code> · <code>sec keys .env</code></td><td><code>v.List()</code> · <code>v.Has(name)</code></td></tr>
+        <tr><td>Details</td><td><code>sec where NAME</code></td><td><code>v.Info(name)</code></td></tr>
+        <tr><td>Delete</td><td><code>sec rm NAME</code></td><td><code>v.Delete(name)</code></td></tr>
+        <tr><td>Lock</td><td>every command opens and closes</td><td><code>v.Close()</code></td></tr>
+        <tr><td>Send to another vault</td><td><code>sec export --for KEY --out f</code></td><td><code>v.Export(names, key)</code></td></tr>
+        <tr><td>Send with a password</td><td><code>sec export --password --out f</code></td><td><code>v.ExportWithPassword(names, pw)</code></td></tr>
+        <tr><td>Receive</td><td><code>sec import f</code> (asks for the password if it has one)</td><td><code>v.Import(bundle)</code> · <code>v.ImportWithPassword(bundle, pw)</code></td></tr>
+        <tr><td>Public key</td><td><code>sec id</code></td><td><code>v.PublicKey()</code></td></tr>
+        <tr><td>Scrub output</td><td>automatic in <code>run</code> / <code>exec</code></td><td><code>vault.Redact(out, secrets)</code></td></tr>
+      </tbody>
+    </table>
+    <p>Only the CLI has placements (<code>push</code>, <code>rotate</code>, <code>ok</code>, <code>where</code>),
+    <code>{{NAME}}</code> templates, the agent hook, the team hub and <code>sync</code>. The library is the
+    storage and transfer core; the CLI adds agent safety and deployment on top.</p>
+    <p>Choosing between sec and its sister tool vsync (team <code>.env</code> folders through an S3 bucket)?
+    See <a href="compare.html#vsync">sec or vsync</a>.</p>
+
     <ul>
       <li id="vault"><b>Vault</b> — <code>~/.config/sec/vault/NAME.age</code> (age X25519,
         <code>filippo.io/age</code>) plus <code>NAME.json</code> metadata. Ciphertext and names only.
@@ -287,7 +324,7 @@ sec gen --save SESSION_KEY --hex --len 32</pre>
     <p>Import every <code>KEY=value</code> of a dotenv. The file itself becomes a placement, so a later
     rotate updates it.</p>
 <pre class="block">sec import FILE|ENV [--project P] [--env E] [--only A,B] [--no-place]
-sec import SEALED_FILE        # from sec export --for
+sec import SEALED_FILE        # from sec export --for, or --password (asks for it)
 sec import -                  # sealed export on stdin (what sec sync runs)
 
 sec import .env.production --project reqsume --env production
@@ -317,7 +354,7 @@ sec project ls [--json]          # projects, environments, secret counts</pre>
       <tbody>
         <tr><td>You can reach it (ssh / docker / k8s) and it runs sec</td><td><a href="#sync"><code>sec sync</code></a></td><td><code>sec sync DB_PW,API_KEY ssh://deploy@db</code></td></tr>
         <tr><td>A program there reads a file / .env / folder, not a vault</td><td><a href="#push"><code>sec push</code></a></td><td><code>sec push TLS ssh://web/etc/app/certs</code></td></tr>
-        <tr><td>No connection at all (air gap, email, USB)</td><td><a href="#export"><code>sec export --for</code></a> + <a href="#import"><code>sec import</code></a></td><td><code>sec export --only DB_PW --for age1… --out x.sec</code></td></tr>
+        <tr><td>No connection at all (air gap, email, USB)</td><td><a href="#export"><code>sec export --for</code> / <code>--password</code></a> + <a href="#import"><code>sec import</code></a></td><td><code>sec export --only DB_PW --for age1… --out x.sec</code></td></tr>
         <tr><td>Put sec itself there, or bring it to this version (no secrets move)</td><td><a href="#remote"><code>sec remote</code></a></td><td><code>sec remote upgrade ssh://db</code></td></tr>
         <tr><td>A plaintext .env for a tool that needs one</td><td><code>sec export --confirm</code> (owner)</td><td><code>sec export --only DB_PW --out prod.env --confirm</code></td></tr>
       </tbody>
@@ -424,6 +461,7 @@ sec remote uninstall WHERE --purge [--force] # owner at a real terminal; --force
     <p><b>Owner-only</b> (and denied to Claude by <code>Bash(sec export:*)</code>). Names go in
     <code>--only</code>, never as positionals.</p>
 <pre class="block">sec export --out FILE --for KEY|TARGET [--only A,B]   # sealed: only that vault can open it
+sec export --out FILE --password [--only A,B]         # locked with a password (never empty)
 sec export --out FILE --confirm [--only A,B]          # PLAINTEXT .env (0600)
 
 there:  sec id                                        # → age1…
@@ -431,6 +469,50 @@ here:   sec export --only DB_PW,TLS --for age1… --out x.sec
 there:  sec import x.sec</pre>
     <p>A sealed export is a one-off copy: after a rotate, export again. If you can reach the machine,
     <a href="#sync"><code>sec sync</code></a> does it in one step.</p>
+
+    <h3 id="export-all">Send everything to someone</h3>
+    <p>Leave out <code>--only</code> and every secret goes. They make their own vault and send you its
+    public key; the file you send opens only with their vault, so it is safe in chat, email or a repo.</p>
+<pre class="block">them:  sec init &amp;&amp; sec id                            # → age1xyz…  (safe to share)
+you:   sec target add bob age1xyz…                   # optional: save the key under a name
+you:   sec export --for bob --out all.sec            # no --only = every secret
+them:  sec import all.sec
+them:  sec run DB_PW -- ./myapp                      # use it</pre>
+    <p>They get a <b>copy</b>. A value you change later does not follow; export again, or share
+    continuously through the <a href="#hub">team hub</a>.</p>
+
+    <h3 id="export-password">With a password: no key swap</h3>
+    <p>When they have no sec key yet, lock the file with a password instead. Anyone with the password,
+    and only them, can import it.</p>
+<pre class="block">you:   sec export --password --out all.sec           # type a password twice
+them:  sec import all.sec                            # asks for the password</pre>
+    <ul>
+      <li><b>Never without a password.</b> Empty, blank or under 8 characters is refused, and nothing
+        is written. The two entries must match.</li>
+      <li>Send the password on a different channel than the file. The file is only as strong as the
+        password; <code>--for</code> a key is stronger.</li>
+      <li>No terminal (a script, CI, an agent): the password comes from <code>SEC_PASSWORD</code>. Keep it
+        in sec and inject it: <code>sec run BUNDLE_PW=SEC_PASSWORD -- sec import all.sec</code>.</li>
+    </ul>
+
+    <h3 id="export-key">Giving someone your vault key instead</h3>
+<pre class="block">you:   sec identity export --out key.txt --confirm
+them:  sec identity import key.txt</pre>
+    <p>That hands over the key that opens <b>everything</b>, including what you add later, and taking it
+    back means a new key and re-encrypting every secret. Do it for your own second machine or a backup in
+    a password manager, not for another person.</p>
+    <table class="docs-table">
+      <thead><tr><th>Situation</th><th>Use</th></tr></thead>
+      <tbody>
+        <tr><td>Teammate, server, CI, a friend</td><td><code>sec export --for</code> their key</td></tr>
+        <tr><td>Someone with no sec key yet</td><td><code>sec export --password</code></td></tr>
+        <tr><td>Your own second laptop</td><td><code>sec identity export</code>, or <code>sec export --for</code></td></tr>
+        <tr><td>Backup</td><td><code>sec identity export</code> into a password manager</td></tr>
+        <tr><td>Ongoing team sharing</td><td><a href="#hub"><code>sec hub</code></a></td></tr>
+      </tbody>
+    </table>
+    <p>The same bundle comes out of the library's <a href="#go"><code>v.Export</code></a>, so a file from
+    <code>sec export</code> imports with <code>v.Import</code>, and the other way round.</p>
 
     <h3 id="id">sec id</h3>
     <p>Print this vault's public key (<code>age1…</code>) — what a sender passes to
@@ -570,13 +652,57 @@ Bash(sec export:*)         # the bulk print path</pre>
 <pre class="block">SEC_READONLY=1 sec run DB_URL,API_TOKEN -- npm run e2e</pre>
 
     <!-- 10 -->
-    <h2 id="go">10 · Go package — pkg/vault</h2>
-    <p><code>github.com/muthuishere/sec/pkg/vault</code> opens the same vault from a Go program. No export
-    path; every read is audited with the caller's label.</p>
-<pre class="block">v, _ := vault.OpenAs("myapp")
-token, _ := v.Get("API_TOKEN")      // pass straight to a client, never print
+    <h2 id="go">10 · Go library — pkg/vault</h2>
+    <p><code>github.com/muthuishere/sec/pkg/vault</code> is sec as a Go library: make a vault in any
+    folder, keep entries in it, and move entries between vaults. It reads and writes the same format
+    as the CLI, so <code>sec</code> opens a vault the library made, and the library opens the CLI's.</p>
+<pre class="block">go get github.com/muthuishere/sec/pkg/vault</pre>
+
+    <h3 id="go-use">Use a vault</h3>
+<pre class="block">v, err := vault.Create("./myvault")   // first time: new vault, new key
+v, err := vault.OpenDir("./myvault")  // every time after
+v, err := vault.Open()                // or the user's own sec vault, same as the CLI
+defer v.Close()
+
+v.Set("API_KEY", value)
+key, err := v.Get("API_KEY")          // pass straight to a client, never print
 names, _ := v.List()
-clean := vault.Redact(out, map[string]string{"API_TOKEN": token})</pre>
+ok := v.Has("API_KEY")
+e, _ := v.Info("API_KEY")             // version, kind, created, updated
+v.Delete("API_KEY")</pre>
+    <ul>
+      <li><b>Where the key lives.</b> By default the OS keyring on macOS and Windows, and a file in the
+        vault folder (<code>identity.txt</code>, 0400) elsewhere. <code>vault.Create(dir, vault.WithBackend(vault.File))</code>
+        keeps it in the folder everywhere: copy the folder and the vault moves with it.
+        A keyring key is filed under the folder's full path, so a keyring vault that is moved or renamed
+        no longer opens; use the file backend for a vault that travels.
+        <code>vault.WithIdentity(key)</code> opens a vault with a key you hold yourself, e.g. from a
+        server's secret store.</li>
+      <li><b>Close.</b> After <code>v.Close()</code> every call returns <code>vault.ErrClosed</code>.</li>
+      <li><b>Errors.</b> <code>vault.ErrNotFound</code> for a missing entry, <code>vault.ErrExists</code>
+        when <code>Create</code> finds a vault already there. <code>vault.Exists(dir)</code> checks first.</li>
+      <li><b>Audit.</b> Every read is logged with the caller's name: <code>vault.OpenAs("myapp")</code>,
+        or <code>vault.WithCaller("myapp")</code> for <code>Create</code> / <code>OpenDir</code>.</li>
+    </ul>
+
+    <h3 id="go-share">Export and import</h3>
+<pre class="block">pub := bob.PublicKey()                    // age1…, safe to share
+bundle, _ := alice.Export(nil, pub)        // nil = every entry, or []string{"API_KEY"}
+names, _ := bob.Import(bundle)             // only bob's vault can open it
+
+// or with a password, no key swap (never empty; under 8 characters is refused)
+bundle, _ = alice.ExportWithPassword(nil, pw)
+names, _ = bob.ImportWithPassword(bundle, pw)   // vault.ErrWrongPassword on a wrong one</pre>
+    <p>The bundles are the same as <a href="#export"><code>sec export --for</code> / <code>--password</code></a> write, so the CLI and
+    the library read each other's.</p>
+    <p><b>Not owner-gated.</b> <code>sec export</code> runs only for the owner at a terminal; the library's
+    <code>Export</code> runs for whatever program calls it, because that program already holds the vault.
+    Each export is written to the audit log (<code>lib.export</code>, with the recipient key).</p>
+
+    <h3 id="go-redact">Keep values out of output</h3>
+<pre class="block">clean := vault.Redact(out, map[string]string{"API_KEY": key})
+w := vault.NewRedactor(os.Stdout, secrets)  // a writer that scrubs as it goes</pre>
+    <p>Like the CLI, redaction also catches the base64, hex and URL forms of a value.</p>
 
     <!-- 11 -->
     <h2 id="owner-only">11 · Owner-only matrix</h2>

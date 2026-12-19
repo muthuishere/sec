@@ -21,7 +21,7 @@ type AuditEntry struct {
 func (s *Store) Audit(action, agent string, names []string, fields map[string]string) {
 	cwd, _ := os.Getwd()
 	// log the vault key a name resolved to, so `sec logs project:NAME` finds it
-	if CurrentContext() != (Context{}) {
+	if !s.exact && CurrentContext() != (Context{}) {
 		canon := make([]string, len(names))
 		for i, n := range names {
 			canon[i] = n

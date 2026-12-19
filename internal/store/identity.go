@@ -203,7 +203,14 @@ func (s *Store) saveIdentity(b Backend, id *age.X25519Identity) error {
 func (s *Store) loadIdentity() (*age.X25519Identity, Backend, error) {
 	var tried []string
 
-	if raw := os.Getenv("SEC_IDENTITY"); raw != "" {
+	if s.idOverride != "" {
+		id, err := parseIdentity(s.idOverride)
+		if err == nil {
+			return id, BackendEnv, nil
+		}
+		tried = append(tried, "given identity: "+err.Error())
+	}
+	if raw := os.Getenv("SEC_IDENTITY"); raw != "" && !s.exact {
 		id, err := parseIdentity(raw)
 		if err == nil {
 			return id, BackendEnv, nil

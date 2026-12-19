@@ -77,6 +77,7 @@ func cmdOk(args []string) error {
 		}
 		last := lastPushed(s, n)
 		var val []byte
+		conflicts := scopeConflicts(s, m)
 		for _, p := range m.Placements {
 			line := fmt.Sprintf("%s → %s", n, p)
 			local := p.Type == "path" || p.Type == "file" || p.Type == "render"
@@ -111,6 +112,20 @@ func cmdOk(args []string) error {
 			if val == nil {
 				if val, err = s.Get(n); err != nil {
 					return err
+				}
+			}
+			if o, ok := conflicts[p.Key()]; ok {
+				problems++
+				fmt.Printf("⚠ %s → %s: %s, but %s (another scope) owns that copy — not overwritten   → sec unplace %s %s\n", n, p, why, o, n, p.Path)
+				continue
+			}
+			// The file should still hold what sec put there (v). If it holds
+			// something else, another scope or a hand edit owns it now.
+			if p.Type == "file" || p.Type == "path" {
+				if prev, perr := s.GetVersion(n, v); perr == nil && fileDrifted(p, string(prev), m.Kind) {
+					problems++
+					fmt.Printf("⚠ %s → %s: %s, but the file no longer holds v%d — not overwritten   → sec unplace %s %s --var %s, or sec push %s %s\n", n, p, why, v, n, p.Path, p.Var, n, p.Path)
+					continue
 				}
 			}
 			err := place.One(s, n, p, string(val), s.Resolve)

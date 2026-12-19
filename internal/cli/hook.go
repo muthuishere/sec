@@ -119,26 +119,19 @@ func judge(tool string, ti toolInput) (string, []string) {
 	return "", nil
 }
 
+// judgeRead only guards secret files (.env, the vault). Ordinary files
+// (docs, AGENTS.md, code) are not scanned: usernames, IDs and hosts that
+// happen to sit in the vault refused far more reads than they protected.
 func judgeRead(path string) (string, []string) {
-	if path == "" {
+	if path == "" || !policy.IsSecretFile(path) {
 		return "", nil
 	}
-	secretFile := policy.IsSecretFile(path)
 	body, err := readHead(path)
 	if err != nil {
-		if secretFile {
-			return "sec: " + path + " holds secrets and is not readable by agents.", nil
-		}
-		return "", nil
+		return "sec: " + path + " holds secrets and is not readable by agents.", nil
 	}
 	sealed, names := sealText(body)
-	switch {
-	case secretFile:
-		return fmt.Sprintf("sec: %s holds secrets, so it is not shown raw. Here it is with every value replaced by its placeholder — use these names with `sec exec -- … {{NAME}}` / `sec run NAME -- …`, never the values:\n\n%s", path, sealedSecretFile(path, sealed)), names
-	case len(names) > 0:
-		return fmt.Sprintf("sec: %s contains secret values (%s), so it is not shown raw. Here it is with each value as its {{NAME}} placeholder:\n\n%s", path, strings.Join(names, ", "), sealed), names
-	}
-	return "", nil
+	return fmt.Sprintf("sec: %s holds secrets, so it is not shown raw. Here it is with every value replaced by its placeholder — use these names with `sec exec -- … {{NAME}}` / `sec run NAME -- …`, never the values:\n\n%s", path, sealedSecretFile(path, sealed)), names
 }
 
 // judgeWrite only keeps agents out of secret files (.env, the vault). File

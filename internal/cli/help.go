@@ -53,13 +53,14 @@ var docs = map[string]helpDoc{
 		examples: []string{"sec rm OLD_TOKEN"},
 		next:     "placed copies are NOT removed — sec where NAME lists them"},
 	"gen": {group: "store",
-		syntax:   []string{"sec gen --save NAME [--len 32] [--hex] [--no-symbols] [--env FILE=VAR]"},
+		syntax: []string{"sec gen --save NAME [--len 32] [--hex] [--no-symbols] [--env FILE=VAR] [--no-overwrite]",
+			"NAME exists: replaced with a new version (old one retired, see sec logs --retired); placed copies are NOT re-pushed — use sec rotate NAME --gen for that. --no-overwrite refuses instead (exit 1)."},
 		examples: []string{"sec gen --save DB_PW --env .env=DB_PASSWORD", "sec gen --save SESSION_KEY --hex --len 32"},
 		owner:    "--print is owner-only.",
 		next:     "sec push NAME WHERE"},
 	"import": {group: "store",
 		syntax:   []string{"sec import FILE|ENV [--project P] [--env E] [--only A,B] [--no-place]", "sec import SEALED_FILE        # from sec export --for", "sec import -                  # sealed export on stdin (what sec sync runs)"},
-		examples: []string{"sec import .env              # project from .sec.toml; none? writes one named after the repo", "sec import .env --project billing --env dev   # custom name and env (written to .sec.toml if missing)", "sec import .env.production --project reqsume --env production", "sec import production --only DB_PW,API_KEY", "sec import x.sec"},
+		examples: []string{"sec import .env              # project from .sec.toml; none? writes one named after the repo", "sec import .env --project billing --env dev   # custom name and env (written to .sec.toml if missing)", "sec import .env.production --project reqsume --env production", "sec import production --only DB_PW,API_KEY", "sec import x.sec              # sealed export; a --password one asks for the password (or SEC_PASSWORD)"},
 		next:     "sec ls  ·  sec keys .env"},
 	"identity": {group: "setup",
 		syntax:   []string{"sec identity [show [--json]]", "sec identity move --to keyring|file", "sec identity export --out FILE --confirm", "sec identity import FILE [--backend keyring|file]", "sec identity adopt KEY_FILE"},
@@ -151,10 +152,10 @@ var docs = map[string]helpDoc{
 		examples: []string{"sec target add db ssh://deploy@db", "sec target add db-key age1…    # pins that key: agents may now sync"},
 		next:     "sec sync NAMES db"},
 	"export": {group: "move",
-		syntax:   []string{"sec export --out FILE --for KEY|TARGET [--only A,B]", "sec export --out FILE --confirm [--only A,B]"},
-		examples: []string{"sec export --only DB_PW,API_KEY --for age1… --out x.sec", "sec export --only DB_PW --out prod.env --confirm"},
-		owner:    "export is owner-only (and denied to Claude by Bash(sec export:*)). --confirm writes PLAINTEXT. Names go in --only, never as positionals.",
-		next:     "on the other machine: sec import x.sec  ·  with ssh/docker/k8s use sec sync instead"},
+		syntax:   []string{"sec export --out FILE --for KEY|TARGET [--only A,B]   sealed for one sec's key", "sec export --out FILE --password [--only A,B]        locked with a password (typed twice, or SEC_PASSWORD)", "sec export --out FILE --confirm [--only A,B]         plaintext .env", "no --only = every secret"},
+		examples: []string{"sec export --only DB_PW,API_KEY --for age1… --out x.sec", "sec export --password --out all.sec", "sec export --only DB_PW --out prod.env --confirm"},
+		owner:    "export is owner-only (and denied to Claude by Bash(sec export:*)). --password always needs a password (at least 8 characters, never empty). --confirm writes PLAINTEXT. Names go in --only, never as positionals.",
+		next:     "on the other machine: sec import x.sec (a --password file asks for the password; send it on another channel)  ·  with ssh/docker/k8s use sec sync instead"},
 	"id": {group: "move",
 		syntax:   []string{"sec id"},
 		examples: []string{"sec id"},
@@ -163,7 +164,11 @@ var docs = map[string]helpDoc{
 	"where": {group: "audit",
 		syntax:   []string{"sec where NAME"},
 		examples: []string{"sec where DB_PW"},
-		next:     "sec rotate NAME"},
+		next:     "sec rotate NAME  ·  a stale record: sec unplace NAME TARGET"},
+	"unplace": {group: "audit",
+		syntax:   []string{"sec unplace NAME TARGET [--var VAR] [--all] [--dry] [--global]", "TARGET: a path, owner/repo, gh://owner/repo:env, a gcp project, or a remote as `sec where NAME` prints it"},
+		examples: []string{"sec unplace PLIVO_AUTH_TOKEN infra/vault/production/.env.production --var PLIVO_AUTH_TOKEN --global   # inside the project: the global record, not project@env", "sec unplace GH_TOKEN gh://owner/repo:prod --dry"},
+		next:     "drops only the record (audited): the secret and the placed copy are untouched; rotate / ok / set --place stop writing there"},
 	"logs": {group: "audit",
 		syntax:   []string{"sec logs [NAME | --name NAME] [--since 7d] [--action A] [-n 50] [--json]", "sec logs --retired [--json]      secrets with old versions still to revoke upstream", "sec logs --hub [-n N]            the hub's log"},
 		examples: []string{"sec logs DB_PW --since 7d", "sec logs --action sync.push", "sec logs --retired"},
@@ -178,7 +183,7 @@ var docs = map[string]helpDoc{
 		next:     "run the commands it lists"},
 
 	"rotate": {group: "rotate",
-		syntax:   []string{"sec rotate NAME [--gen | < new value] [--hook SCRIPT]", "sec rotate NAME --undo | --purge"},
+		syntax:   []string{"sec rotate NAME [--gen | < new value] [--hook SCRIPT]", "sec rotate NAME --undo | --purge", "refuses (vault unchanged) when a placed copy belongs to the same name in another scope, or now holds a value sec did not put there; fix with sec unplace, or --overwrite-drifted"},
 		examples: []string{"sec rotate DB_PW --gen --hook ./alter-user.sh", "sec rotate API_KEY   # paste the new one", "sec rotate API_KEY --purge"},
 		next:     "revoke the old value upstream (rotate prints where)"},
 
@@ -207,10 +212,13 @@ const moveGuide = `sec help move — getting secrets onto another machine
       sec push GH_TOKEN gh://owner/repo:prod         a GitHub Actions secret (via gh)
       sec push DB_PW gcp://my-project                GCP Secret Manager (via gcloud)
 
-  No connection at all (air gap, email, USB)  →  sec export --for + sec import
+  No connection at all (air gap, email, USB)  →  sec export --for (or --password) + sec import
       there:  sec id                                 → age1…
       here:   sec export --only DB_PW --for age1… --out x.sec
       there:  sec import x.sec
+      or with a password, no key swap:
+      here:   sec export --password --out all.sec        (send the password on another channel)
+      there:  sec import all.sec                     asks for the password
 
   Put sec itself there, or bring it to this version (no secrets move)  →  sec remote
       sec remote status ssh://db                     its version vs this one, vault y/n
