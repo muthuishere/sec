@@ -471,7 +471,7 @@ there:  sec import x.sec</pre>
     <h3 id="export-all">Send everything to someone</h3>
     <p>Leave out <code>--only</code> and every secret goes. They make their own vault and send you its
     public key; the file you send opens only with their vault, so it is safe in chat, email or a repo.</p>
-<pre class="block">them:  sec init &amp;&amp; sec id                         # → age1xyz…  (safe to share)
+<pre class="block">them:  sec init &amp;&amp; sec id                            # → age1xyz…  (safe to share)
 you:   sec target add bob age1xyz…                   # optional: save the key under a name
 you:   sec export --for bob --out all.sec            # no --only = every secret
 them:  sec import all.sec
@@ -657,6 +657,8 @@ v.Delete("API_KEY")</pre>
       <li><b>Where the key lives.</b> By default the OS keyring on macOS and Windows, and a file in the
         vault folder (<code>identity.txt</code>, 0400) elsewhere. <code>vault.Create(dir, vault.WithBackend(vault.File))</code>
         keeps it in the folder everywhere: copy the folder and the vault moves with it.
+        A keyring key is filed under the folder's full path, so a keyring vault that is moved or renamed
+        no longer opens; use the file backend for a vault that travels.
         <code>vault.WithIdentity(key)</code> opens a vault with a key you hold yourself, e.g. from a
         server's secret store.</li>
       <li><b>Close.</b> After <code>v.Close()</code> every call returns <code>vault.ErrClosed</code>.</li>

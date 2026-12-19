@@ -31,7 +31,7 @@ Options for `Create` / `OpenDir`:
 | option | effect |
 |---|---|
 | `vault.WithBackend(vault.File)` | key kept in the vault folder (`identity.txt`, 0400): copy the folder and the vault moves; works on servers and CI |
-| `vault.WithBackend(vault.Keyring)` | key in the OS keyring (macOS/Windows default) |
+| `vault.WithBackend(vault.Keyring)` | key in the OS keyring (macOS/Windows default), filed under the folder's full path: a moved or renamed keyring vault no longer opens |
 | `vault.WithIdentity(key)` | open with a key the program holds (e.g. from the platform's secret store) |
 | `vault.WithCaller("myapp")` | name recorded in the audit log (`vault.OpenAs("myapp")` for the user vault) |
 

@@ -180,3 +180,67 @@ func TestWithIdentityOpensElsewhere(t *testing.T) {
 		t.Fatalf("got %q, %v", got, err)
 	}
 }
+
+func TestReadOnlyRefusesDeleteAndImport(t *testing.T) {
+	a, _ := dirVault(t, "a")
+	defer a.Close()
+	b, err := Create(filepath.Join(t.TempDir(), "b"), WithBackend(File))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	a.Set("K", "fake")
+	bundle, err := a.Export(nil, b.PublicKey())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SEC_READONLY", "1")
+	if err := a.Delete("K"); err == nil {
+		t.Fatal("Delete must be refused on a read-only vault")
+	}
+	if _, err := b.Import(bundle); err == nil {
+		t.Fatal("Import must be refused on a read-only vault")
+	}
+	if b.Has("K") {
+		t.Fatal("a refused import still wrote")
+	}
+	if got, err := a.Get("K"); err != nil || got != "fake" {
+		t.Fatalf("reads still work: %q, %v", got, err)
+	}
+}
+
+func TestNotFoundOnUserVault(t *testing.T) {
+	v := newVault(t)
+	if _, err := v.Get("MISSING"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("user vault: want ErrNotFound, got %v", err)
+	}
+}
+
+// A vault made by the library opens as the CLI's vault (SEC_HOME), and the other way round.
+func TestFolderAndUserVaultAreTheSameFormat(t *testing.T) {
+	v, dir := dirVault(t, "a")
+	v.Set("FROM_LIB", "fake-lib")
+	v.Close()
+	t.Setenv("SEC_HOME", dir)
+	u, err := Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := u.Get("FROM_LIB"); err != nil || got != "fake-lib" {
+		t.Fatalf("folder vault as user vault: %q, %v", got, err)
+	}
+	u.Close()
+
+	w := newVault(t) // a user vault, as `sec init --backend file` makes it
+	w.Set("FROM_CLI", "fake-cli")
+	home := w.Home()
+	w.Close()
+	r, err := OpenDir(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if got, err := r.Get("FROM_CLI"); err != nil || got != "fake-cli" {
+		t.Fatalf("user vault as folder vault: %q, %v", got, err)
+	}
+}

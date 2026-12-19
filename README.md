@@ -149,7 +149,9 @@ run next — and a wrong usage prints the closest correct command.
   clean := vault.Redact(out, map[string]string{"API_KEY": key})
   ```
 
-  `WithBackend(vault.File)` keeps the key in the vault folder (copy the folder, the vault moves);
+  The key goes to the OS keyring on macOS/Windows by default, filed under the folder's full path,
+  so a moved keyring vault no longer opens. `WithBackend(vault.File)` keeps the key in the vault
+  folder instead (copy the folder, the vault moves);
   `WithIdentity(key)` opens with a key you hold; `WithCaller(name)` / `OpenAs(name)` labels the
   audit log, where every read, write, delete, export and import is recorded. Unlike `sec export`, library
   `Export` is not owner-gated: the calling program already holds the vault.

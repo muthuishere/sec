@@ -223,6 +223,9 @@ func (v *Vault) get(s *store.Store, name string, version int, caller string) ([]
 	}
 	b, err := s.GetVersion(name, version)
 	if err != nil {
+		if !s.Exists(name) { // the user vault: checked after, since a hub copy may hold it
+			return nil, fmt.Errorf("%s: %w", name, ErrNotFound)
+		}
 		return nil, err
 	}
 	s.Audit("lib.get", caller, []string{name}, nil)
