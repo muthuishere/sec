@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>sec vs Doppler, Infisical, sops+age, HashiCorp Vault, dotenvx — an honest comparison</title>
-<meta name="description" content="Where sec fits among 2026's secret managers: what Doppler, Infisical, Vault and others genuinely do better, what only a placement ledger gives you, and which tool to pick for which job.">
+<meta name="description" content="Where sec fits among 2026's secret managers: what Doppler, Infisical, Vault and others genuinely do better, what only a placement ledger gives you, and which tool to pick for which job, and sec vs its sister tool vsync.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -213,6 +213,39 @@
       rule, with the block as a <code>permissions.deny</code> entry rather than a cloud-specific hook.
       The disagreement is only about where the broker lives: their answer is a service, sec's answer is
       a 0600 file and a subprocess.
+    </div>
+  </div>
+</section>
+
+<section id="vsync">
+  <div class="wrap">
+    <div class="sec-kicker">sister tool</div>
+    <h2 class="sec">sec or vsync?</h2>
+    <p class="lede"><a href="https://muthuishere.github.io/vsync/">vsync</a> comes from the same author and
+    solves a different problem. <b>vsync syncs a team's encrypted <code>.env</code> folder through a bucket.
+    sec keeps each secret away from agents and tracks every copy so you can rotate it.</b></p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th></th><th>vsync</th><th>sec</th></tr></thead>
+        <tbody>
+          <tr><td>Unit</td><td>one folder per repo + env (<code>infra/vault/&lt;env&gt;/</code>: <code>.env</code> files, JSON keys, certs), encrypted as one bundle</td><td>one secret per file, by <code>project@env:NAME</code></td></tr>
+          <tr><td>Encryption</td><td>AES-256-GCM, key per (repo, env) in the OS keychain</td><td>age (X25519), one key per vault: OS keyring or a file</td></tr>
+          <tr><td>Where the team copy lives</td><td>any S3-compatible bucket you already have</td><td>a hub you run over ssh, or direct <code>sync</code> to each machine</td></tr>
+          <tr><td>Onboard a teammate</td><td><code>vsync export</code> writes a passphrase-encrypted <code>.share</code> file</td><td>they send their public key; <code>sec export --for</code> that key, or add them to the hub</td></tr>
+          <tr><td>On your disk after pull</td><td>plaintext files in the repo folder, with a <code>.env</code> symlink to them</td><td>ciphertext only; values reach a process through <code>run</code> / <code>exec</code>, or a 0600 file you ask for</td></tr>
+          <tr><td>Agents</td><td>a runbook for agents (<code>vsync docs agent</code>); nothing stops an agent reading the pulled files</td><td>built for it: <code>{{NAME}}</code> placeholders, output scrubbed (incl. base64 / hex / URL forms), a harness hook, an agent skill</td></tr>
+          <tr><td>Push to where prod runs</td><td>GitHub, GCP, AWS, Azure, HashiCorp Vault</td><td>GitHub, GCP, files, ssh hosts, docker containers, k8s pods</td></tr>
+          <tr><td>Rotate</td><td>re-encrypt the bundle under a new passphrase</td><td>new value, re-pushed to every recorded copy (<code>sec rotate</code>)</td></tr>
+          <tr><td>History and audit</td><td>versions on the bucket; append-only audit log on the bucket</td><td>retired versions kept; local audit log of every use</td></tr>
+          <tr><td>Libraries</td><td>Python, TypeScript, Go, Java (read the vault at boot)</td><td>Go (<a href="docs.html#go"><code>pkg/vault</code></a>)</td></tr>
+          <tr><td>Runtime</td><td>Bun / TypeScript CLI</td><td>single Go binary</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="verbs">
+      <div class="verb"><b>pick vsync</b><span>The team already shares <code>.env</code> folders and has a bucket; apps in Python, TypeScript or Java read secrets at boot; you fan out to AWS or Azure.</span></div>
+      <div class="verb"><b>pick sec</b><span>Agents work in the repo; you need to know every place a secret was copied and rotate it in one step; secrets go to ssh hosts, containers or pods; no cloud bucket.</span></div>
+      <div class="verb"><b>both</b><span><code>vsync pull prod</code> the team folder, then <code>sec import</code> its <code>.env</code> file with <code>--project app --env prod</code>: agents then use sec and never read the file.</span></div>
     </div>
   </div>
 </section>

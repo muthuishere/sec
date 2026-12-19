@@ -9,7 +9,7 @@ description: >
   server / container / pod / another machine (→ sec sync), put certs / a key folder / a .env on
   a server or in a container or volume (→ sec push), which places use this key, a key leaked /
   rotate it, import the .env into the vault, GitHub Actions secrets, kamal deploy, which keys are missing, is everything in sync,
-  what happened to this secret.
+  what happened to this secret, writing Go code that reads secrets (pkg/vault library).
 ---
 
 # sec — the one vault
@@ -55,7 +55,8 @@ sec run STRIPE_KEY,DB_URL=DATABASE_URL -- go test ./...          # as env vars
 | GitHub Actions: push secrets with `gh://`, or pull from the hub with `SEC_HUB_KEY` in a workflow | [references/github.md](references/github.md) |
 | `kamal deploy`, `.kamal/secrets` | [references/kamal.md](references/kamal.md) |
 | an ssh server, or a container / pod behind one: sync, push files, install sec there | [references/ssh.md](references/ssh.md) |
-| no connection: `sec export --for` / `sec import`, importing a `.env` | [references/export-import.md](references/export-import.md) |
+| no connection: `sec export --for` / `sec import` (some or all secrets), importing a `.env` | [references/export-import.md](references/export-import.md) |
+| writing Go code that needs secrets or its own encrypted store: `pkg/vault` | [references/library.md](references/library.md) |
 | the team's shared secrets: `sec hub` pull/push, hub users, `SEC_HUB_KEY` in CI | [references/moving.md](references/moving.md) |
 | unsure whether you may run something, a sync warning appears, vault is read-only, deny rules | [references/permissions.md](references/permissions.md) |
 | `project@env:NAME`, `sec use`, several `.env` files, which environment | [references/projects-and-envs.md](references/projects-and-envs.md) |

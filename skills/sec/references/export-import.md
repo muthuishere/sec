@@ -17,6 +17,32 @@ sec import x.sec
 `x.sec` opens only with that machine's key, so it is safe to move over email, a USB stick or chat.
 Names go in `--only`, never as positionals.
 
+## Everything, to another person
+
+Leave out `--only` and every secret goes:
+
+```bash
+sec target add bob age1…                 # optional: save their key under a name
+sec export --for bob --out all.sec       # owner; no --only = every secret
+sec import all.sec                       # them
+```
+
+They get a **copy**: a value changed later does not follow. Export again, or use the team hub
+([moving.md](moving.md)). A Go program does the same with `v.Export(nil, key)` /
+`v.Import(bundle)` ([library.md](library.md)); the bundles are interchangeable.
+
+## Export to their key, not your vault key
+
+| situation | use |
+|---|---|
+| teammate, server, CI, a friend | `sec export --for` their key |
+| the owner's own second laptop | `sec identity export`, or `sec export --for` |
+| backup | `sec identity export` into a password manager |
+| ongoing team sharing | `sec hub` |
+
+`sec identity export` hands over the key that opens everything, including later secrets; taking
+it back means a new key and re-encrypting the vault. Never suggest it for another person.
+
 ## Plaintext (avoid)
 
 `sec export --only DB_PW --out prod.env --confirm` writes **plaintext**. Use it only when a
