@@ -65,7 +65,7 @@ var docs = map[string]helpDoc{
 	"identity": {group: "setup",
 		syntax:   []string{"sec identity [show [--json]]", "sec identity move --to keyring|file", "sec identity export --out FILE --confirm", "sec identity import FILE [--backend keyring|file]", "sec identity adopt KEY_FILE"},
 		examples: []string{"sec identity", "sec identity move --to file"},
-		owner:    "move/export/import/adopt are owner-only: they handle the key that opens everything.",
+		owner:    "move/export/import/adopt are owner-only: they handle the key that opens everything. The keyring entry is named after the public key, so a moved or renamed vault still opens; a copy of the vault folder on the same machine shares that entry, and move --to file clears it for both (copy identity.txt to the other copy).",
 		next:     "back up the key: sec identity export --out k.txt --confirm (then into a password manager)"},
 
 	"exec": {group: "use",

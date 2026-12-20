@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/muthuishere/sec/internal/bundle"
 	"github.com/muthuishere/sec/internal/execx"
 	"github.com/muthuishere/sec/internal/owner"
 	"github.com/muthuishere/sec/internal/place"
@@ -162,7 +163,9 @@ func runProject(cmd []string, files bool) error {
 	var names, skipped []string
 	for _, e := range entries {
 		names = append(names, e.qualified)
-		vals[e.qualified] = string(e.data) // redact file contents too
+		if e.kind == "" || (files && e.kind != bundle.KindDir) {
+			vals[e.qualified] = string(e.data) // scrub what the program was given (a file's text too; a folder's tarball never prints)
+		}
 		if e.kind == "" {
 			extra[e.name] = string(e.data)
 		} else if !files {

@@ -729,7 +729,9 @@ v.Delete("API_KEY")</pre>
         A keyring key is filed under the vault's public key, so a keyring vault still opens after it is
         moved or renamed on the same machine; to another machine, copy it with the file backend or
         <code>sec identity export</code>. (Before v0.10 the entry was named after the folder; such vaults
-        still open, and get the new entry on first use.)
+        still open, and get the new entry on first use.) Two copies of one vault folder on the same machine
+        share that entry: <code>sec identity move --to file</code> in one clears it for both, so copy
+        <code>identity.txt</code> to the other.
         <code>vault.WithIdentity(key)</code> opens a vault with a key you hold yourself, e.g. from a
         server's secret store.</li>
       <li><b>Close.</b> After <code>v.Close()</code> every call returns <code>vault.ErrClosed</code>.</li>

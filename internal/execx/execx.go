@@ -5,6 +5,7 @@ package execx
 import (
 	"errors"
 	"fmt"
+	"golang.org/x/term"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -144,9 +145,9 @@ func RunScript(path string, args []string, values map[string]string) (int, error
 var errStopped = errors.New("stopped")
 
 // runWaiting runs cmd and keeps sec alive until it exits, so the caller's
-// cleanup (a --files folder, scrubbed output) always runs. Ctrl-C reaches the
-// child from the terminal already, so sec only swallows it; a SIGTERM or
-// SIGHUP sent to sec alone is passed on (killed outright on Windows, which
+// cleanup (a --files folder, scrubbed output) always runs. At a terminal
+// Ctrl-C reaches the child already, so sec only swallows it; without one, and
+// for SIGTERM or SIGHUP, the signal sent to sec alone is passed on (killed outright on Windows, which
 // has no way to send one). After that, once the child is gone sec waits at
 // most a second for anything it left holding the output pipe.
 func runWaiting(cmd *exec.Cmd) error {
@@ -156,6 +157,9 @@ func runWaiting(cmd *exec.Cmd) error {
 	sigs := make(chan os.Signal, 4)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(sigs)
+	// At a terminal, Ctrl-C reaches the whole process group; anywhere else
+	// (a supervisor, timeout -s INT, a CI cancel) only sec got it.
+	interactive := term.IsTerminal(int(os.Stdin.Fd()))
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 	var tick <-chan time.Time
@@ -165,8 +169,8 @@ func runWaiting(cmd *exec.Cmd) error {
 		case err := <-done:
 			return err
 		case sig := <-sigs:
-			if sig == os.Interrupt {
-				continue
+			if sig == os.Interrupt && interactive {
+				continue // the terminal sent it to the child too
 			}
 			if err := cmd.Process.Signal(sig); err != nil {
 				cmd.Process.Kill()

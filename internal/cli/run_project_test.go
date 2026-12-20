@@ -142,9 +142,10 @@ func TestRunFilesCleanedOnSignal(t *testing.T) {
 	}{
 		{"SIGTERM to sec", func(p *os.Process) error { return p.Signal(syscall.SIGTERM) }},
 		{"SIGINT to the group", func(p *os.Process) error { return syscall.Kill(-p.Pid, syscall.SIGINT) }},
+		{"SIGINT to sec alone (no terminal: a supervisor, timeout -s INT)", func(p *os.Process) error { return p.Signal(syscall.SIGINT) }},
 	} {
-		marker := filepath.Join(work, "dir-"+strings.ReplaceAll(tc.name, " ", "_"))
-		cmd := exec.Command(bin, "run", "--files", "--", "sh", "-c", `echo "$SEC_FILES" > `+marker+`; sleep 30`)
+		marker := filepath.Join(work, "dir-"+strconv.Itoa(len(tc.name)))
+		cmd := exec.Command(bin, "run", "--files", "--", "sh", "-c", `echo "$SEC_FILES" > `+marker+`; exec sleep 30`)
 		cmd.Dir = work
 		cmd.Env = append(os.Environ(), "SEC_HOME="+home, "SEC_HEADLESS=1", "SEC_PROJECT=billing", "SEC_ENV=", "SEC_HUB=", "SEC_HUB_KEY=", "TMPDIR="+tmp)
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
