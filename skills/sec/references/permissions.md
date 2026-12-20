@@ -25,7 +25,7 @@ Windows over ssh) and streams sec into that user's own folder — never root, su
 ## Claude harness deny rules
 
 `sec skill install` adds to `~/.claude/settings.json` `permissions.deny`: `Read(~/.config/sec/**)`,
-`Read(**/.env*)`, `Bash(sec get:*)`, `Bash(sec export:*)`. The harness refuses those, not you.
+`Read(**/.env)`, `Read(**/.env.*)`, `Bash(sec get:*)`, `Bash(sec export:*)`. The harness refuses those, not you.
 **`sec sync` is deliberately NOT denied** — it never shows a value and only the remote vault can
 open what it sends; the trust check above is what gates it. Do not add a deny for it, and do not
 reach for `sec export` + `scp` when `sec sync` fits.

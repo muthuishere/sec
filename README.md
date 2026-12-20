@@ -105,7 +105,7 @@ sec init
 
 `sec skill install` writes the skill built into the binary to `~/.claude/skills/sec` (and `$CLAUDE_CONFIG_DIR/skills/sec` when set) and
 `~/.agents/skills/sec` (`--from skills/sec` symlinks a checkout instead) and merges
-`Read(~/.config/sec/**)`, `Read(**/.env*)`, `Bash(sec get:*)`, `Bash(sec export:*)` into
+`Read(~/.config/sec/**)`, `Read(**/.env)`, `Read(**/.env.*)`, `Bash(sec get:*)`, `Bash(sec export:*)` into
 `~/.claude/settings.json` `permissions.deny` — so the harness, not the model, refuses.
 `sec sync` is deliberately not denied: it never shows a value, only the remote vault can open what
 it sends, and its own trust check (below) gates it.
