@@ -92,6 +92,15 @@ curl -fsSL https://raw.githubusercontent.com/muthuishere/sec/main/install.sh | s
 curl.exe -fsSL https://raw.githubusercontent.com/muthuishere/sec/main/install.cmd -o "%TEMP%\sec-install.cmd" && "%TEMP%\sec-install.cmd"
 ```
 
+```bash
+# any OS with Node 18+
+npm i -g @muthuishere/sec        # or once: npx @muthuishere/sec --version
+```
+
+The npm package carries no binary, only each release binary's SHA-256 (published with npm
+provenance); it downloads the binary for your platform from the GitHub release and refuses it
+unless the hash matches. Install scripts blocked (npm 12, pnpm)? The first `sec` run fetches it.
+
 Both install `sec` and, on first run, the agent skill (the `skills/sec/` folder: `SKILL.md` plus
 `references/`). Re-run to upgrade. After that, any `sec` run refreshes an installed skill by itself
 when the binary is newer.

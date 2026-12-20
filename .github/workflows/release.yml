@@ -2,10 +2,17 @@ name: Release binaries
 on:
   push:
     tags: ['v*']
+  # Publish an existing release to npm (e.g. one cut before the npm package existed).
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'existing release tag to publish to npm, e.g. v0.10.0'
+        required: true
 permissions:
   contents: write
 jobs:
   build:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,6 +27,44 @@ jobs:
               -ldflags "-s -w -X github.com/muthuishere/sec/internal/version.Version=${GITHUB_REF_NAME}" \
               -o out/sec_${os}_${arch}$ext ./cmd/sec
           done
+          (cd out && sha256sum sec_* > checksums.txt)
       - name: Publish
         env: { GH_TOKEN: "${{ github.token }}" }
         run: gh release upload "$GITHUB_REF_NAME" out/* --clobber || gh release create "$GITHUB_REF_NAME" out/* --generate-notes
+
+  # npm: @muthuishere/sec, published with trusted publishing (OIDC): no npm
+  # token anywhere. The package carries the SHA-256 of each release binary;
+  # it downloads and checks the binary on install / first run.
+  npm:
+    needs: build
+    if: always() && (needs.build.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.build.result == 'skipped'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: npm with trusted publishing (11.5.1 or later)
+        run: npm install -g npm@latest && npm --version
+      - name: Checksums of the release binaries
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir rel
+          gh release download "$TAG" -D rel -p 'sec_*'
+          test "$(ls rel | wc -l)" -eq 6
+          node -e '
+            const fs = require("fs"), c = require("crypto"), d = process.argv[1], o = {};
+            for (const f of fs.readdirSync(d).sort()) o[f] = c.createHash("sha256").update(fs.readFileSync(d + "/" + f)).digest("hex");
+            fs.writeFileSync("npm/checksums.json", JSON.stringify(o, null, 2) + "\n");
+          ' rel
+          cat npm/checksums.json
+      - name: Publish
+        working-directory: npm
+        run: |
+          cp ../LICENSE .
+          npm version "${TAG#v}" --no-git-tag-version
+          npm publish --provenance --access public

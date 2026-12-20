@@ -46,7 +46,7 @@
 
     <div class="toc docs-toc">
       <div class="toc-group"><b><a href="#install">1 · Install &amp; upgrade</a></b>
-        <a href="#install-oneliner">one-liners</a> <a href="#install-what">what they do</a>
+        <a href="#install-oneliner">one-liners</a> <a href="#install-npm">npm</a> <a href="#install-what">what they do</a>
         <a href="#install-binary">bare binary</a> <a href="#install-source">from source</a>
         <a href="#upgrade">upgrade</a> <a href="#windows">Windows notes</a></div>
       <div class="toc-group"><b><a href="#quickstart">2 · Quickstart</a></b>
@@ -87,7 +87,24 @@
 curl -fsSL https://raw.githubusercontent.com/muthuishere/sec/main/install.sh | sh
 
 # Windows (cmd, no PowerShell)
-curl.exe -fsSL https://raw.githubusercontent.com/muthuishere/sec/main/install.cmd -o "%TEMP%\sec-install.cmd" &amp;&amp; "%TEMP%\sec-install.cmd"</pre>
+curl.exe -fsSL https://raw.githubusercontent.com/muthuishere/sec/main/install.cmd -o "%TEMP%\sec-install.cmd" &amp;&amp; "%TEMP%\sec-install.cmd"
+
+# any OS with Node 18+
+npm i -g @muthuishere/sec            # or once: npx @muthuishere/sec --version</pre>
+
+    <h3 id="install-npm">npm</h3>
+    <ul>
+      <li><code>@muthuishere/sec</code> carries no binary, only the SHA-256 of each release binary, published
+        with npm provenance from the release workflow (trusted publishing, no npm token).</li>
+      <li>On install, or on the first <code>sec</code> run when install scripts are blocked (npm 12 and pnpm
+        block them by default), it downloads the binary for your OS and CPU from the GitHub release of the
+        same version and refuses it unless the hash matches.</li>
+      <li>The binary lives in the package folder, or in <code>~/.cache/sec/npm/&lt;version&gt;/</code>
+        (<code>%LOCALAPPDATA%\sec\npm\&lt;version&gt;\</code>) when that is read-only. Behind a proxy on
+        Node 24+, set <code>NODE_USE_ENV_PROXY=1</code> with <code>HTTPS_PROXY</code>.</li>
+      <li>Ctrl-C and stop signals pass through the npm launcher to sec, so <code>sec run --files</code>
+        still cleans up.</li>
+    </ul>
 
     <h3 id="install-what">What the installers do</h3>
     <ul>

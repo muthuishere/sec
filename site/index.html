@@ -43,6 +43,7 @@
       <div class="itabs" role="tablist">
         <button class="itab on" role="tab" aria-selected="true" data-os="unix">macOS / Linux</button>
         <button class="itab" role="tab" aria-selected="false" data-os="win">Windows (cmd)</button>
+        <button class="itab" role="tab" aria-selected="false" data-os="npm">npm</button>
       </div>
       <div class="term ipanel" data-os="unix">
 <pre><span class="p">$</span> <span class="c">curl -fsSL https://raw.githubusercontent.com/muthuishere/sec/main/install.sh | sh</span></pre>
@@ -50,6 +51,10 @@
       </div>
       <div class="term ipanel" data-os="win" hidden>
 <pre><span class="p">&gt;</span> <span class="c">curl.exe -fsSL https://raw.githubusercontent.com/muthuishere/sec/main/install.cmd -o "%TEMP%\sec-install.cmd" &amp;&amp; "%TEMP%\sec-install.cmd"</span></pre>
+        <button class="copy" type="button">copy</button>
+      </div>
+      <div class="term ipanel" data-os="npm" hidden>
+<pre><span class="p">$</span> <span class="c">npm i -g @muthuishere/sec</span></pre>
         <button class="copy" type="button">copy</button>
       </div>
       <p class="inote">Puts <code>sec</code> on your PATH and installs the agent skill into
