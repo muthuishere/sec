@@ -77,6 +77,10 @@ func scopeFlags(cmd string, args []string) ([]string, error) {
 			}
 		}
 		if key == "" {
+			if leadingOnly && cmd == "run" && a == "--files" {
+				out = append(out, a) // run's own leading flag; --project/--env may follow it
+				continue
+			}
 			if leadingOnly {
 				out = append(out, args[i:]...)
 				break

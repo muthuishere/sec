@@ -18,6 +18,7 @@
     <ul>
       <li><a href="./">Home</a></li>
       <li><a href="docs.html" aria-current="page">Docs</a></li>
+      <li><a href="setup.html">Setup</a></li>
       <li><a href="recipes.html">Recipes</a></li>
       <li><a href="compare.html">Compare</a></li>
       <li><a href="https://github.com/muthuishere/sec">GitHub</a></li>
@@ -64,7 +65,7 @@
       <div class="toc-group"><b><a href="#move">6 · Move</a></b>
         <a href="#move-table">which verb?</a> <a href="#sync">sync</a> <a href="#routes">routes &amp; + chains</a>
         <a href="#push">push</a> <a href="#target">target</a> <a href="#remote">remote</a>
-        <a href="#export">export</a> <a href="#export-all">send everything</a> <a href="#export-password">with a password</a> <a href="#id">id</a> <a href="#hub">hub</a></div>
+        <a href="#export">export</a> <a href="#export-all">send everything</a> <a href="#export-password">with a password</a> <a href="#export-formats">other formats</a> <a href="#id">id</a> <a href="#hub">hub</a></div>
       <div class="toc-group"><b><a href="#audit-rotate">7 · Audit &amp; rotate</a></b>
         <a href="#where">where</a> <a href="#logs">logs</a>
         <a href="#keys">keys</a> <a href="#ok">ok</a> <a href="#rotate">rotate</a></div>
@@ -139,6 +140,7 @@ sec init</pre>
 sec set OPENAI_API_KEY                     # masked prompt
 sec import .env                            # or bring a whole .env in
 sec run OPENAI_API_KEY -- python app.py    # as an env var, output scrubbed
+sec run -- npm start                       # in a repo: every secret of its project@env
 sec exec -- curl -H 'Authorization: Bearer {{GH_TOKEN}}' https://api.github.com/user
 sec ok                                     # anything missing / stale?</pre>
 
@@ -250,10 +252,25 @@ sec exec -- psql postgres://app:{{reqsume@production:POSTGRES_PASSWORD}}@db/app<
 
     <h3 id="run">sec run</h3>
     <p>Run a command with secrets injected as environment variables; output scrubbed.</p>
-<pre class="block">sec run NAME[,NAME2][=ENVVAR] -- CMD ARGS
+<pre class="block">sec run [--files] -- CMD ARGS                         # every secret of this repo's project@env
+sec run [--files] NAME[,NAME2][=ENVVAR] -- CMD ARGS   # just these
 
+sec run -- npm start                 # the whole project@env, as env vars
+sec run --files -- ./server          # also as files in $SEC_FILES, removed on exit
 sec run OPENAI_API_KEY -- python app.py
 sec run DB_PW=PGPASSWORD -- psql -h db -U app</pre>
+    <ul>
+      <li><b>No names</b> means the current project (from <code>.sec.toml</code>, <code>sec use</code> or
+        <code>--project</code>/<code>--env</code>): project values, then project@env on top, then the hub's
+        team copy on top, the same set <code>sec load</code> writes. Never the global vault: outside a
+        project it refuses. Files and folders are left out of env vars; sec names them.</li>
+      <li><b><code>--files</code></b> also writes each secret as <code>$SEC_FILES/NAME</code> (a folder secret as a
+        folder), the layout Docker secrets, Kubernetes volumes and systemd credentials use. The folder is
+        private to you: in RAM (<code>/dev/shm</code>) on Linux, in your temp folder on macOS and Windows.
+        It is removed when the command exits, also on Ctrl-C or a stop signal; a folder left by a killed
+        sec is swept on the next run.</li>
+      <li>Nothing is written into the repo, and the app's output is scrubbed of every value it was given.</li>
+    </ul>
 
     <h3 id="render">sec render</h3>
     <p>Fill a template file with secrets → a 0600 output file; the placement is recorded, so
@@ -495,6 +512,41 @@ them:  sec import all.sec                            # asks for the password</pr
         in sec and inject it: <code>sec run BUNDLE_PW=SEC_PASSWORD -- sec import all.sec</code>.</li>
     </ul>
 
+    <h3 id="export-formats">Other tools' formats (in and out)</h3>
+    <p>To hand secrets to a tool that is not sec, or to move into sec from one, add <code>--format</code>.
+    Export writes <b>plaintext</b> in every format, so it needs <code>--confirm</code> (owner-only, file
+    0600, audited). Bitwarden is the exception: it has its own password lock, and
+    <code>--password --format bitwarden</code> writes it, with the same never-without-a-password rule.</p>
+<pre class="block">sec export --confirm --format k8s --out secret.yaml        # kubectl apply -f secret.yaml; delete it after
+sec export --password --format bitwarden --out bw.json     # Bitwarden → Import → Bitwarden (json), same password
+sec import bw.json --format bitwarden                      # a locked one asks for the password
+sec import export.csv --format 1password                   # "Stripe key" becomes STRIPE_KEY</pre>
+    <table class="docs-table">
+      <thead><tr><th><code>--format</code></th><th>What it writes</th><th>Who reads it</th><th>Locked form</th></tr></thead>
+      <tbody>
+        <tr><td><code>env</code></td><td><code>.env</code> (default)</td><td>any dotenv loader; docker compose <code>env_file</code></td><td>—</td></tr>
+        <tr><td><code>json</code></td><td>flat <code>{"NAME":"value"}</code></td><td>an AWS Secrets Manager secret string, scripts</td><td>—</td></tr>
+        <tr><td><code>yaml</code></td><td>flat <code>NAME: value</code></td><td>Helm values, scripts</td><td>—</td></tr>
+        <tr><td><code>docker</code></td><td><code>NAME=value</code>, literal</td><td><code>docker run --env-file</code>; multi-line values refused (compose parses quotes: use <code>env</code>)</td><td>—</td></tr>
+        <tr><td><code>k8s</code></td><td><code>kind: Secret</code> manifest, base64</td><td><code>kubectl apply -f</code>; also reads <code>stringData</code></td><td>—</td></tr>
+        <tr><td><code>bitwarden</code></td><td>Bitwarden <code>.json</code> (each secret a Login, in a folder)</td><td>Bitwarden import, KeePassXC</td><td><code>--password</code>: Bitwarden's own password-protected <code>.json</code></td></tr>
+        <tr><td><code>1password</code></td><td>CSV: Title, Website, Username, Password, Notes</td><td>1Password CSV import; you label the columns in its wizard (this column order is the common one, not an official header)</td><td>—</td></tr>
+        <tr><td><code>keepassxc</code></td><td>CSV: Group, Title, Username, Password, URL, Notes</td><td>KeePassXC CSV import; map the columns in its preview (header as KeePassXC writes it)</td><td>—</td></tr>
+      </tbody>
+    </table>
+    <ul>
+      <li><b>Import</b> reads the same formats. Password-manager titles become sec names
+        (<code>GitHub token</code> → <code>GITHUB_TOKEN</code>), and the value is the password field, else a
+        hidden field, else the notes. Two titles that map to one name stop the import before anything is stored.</li>
+      <li>A JSON or Kubernetes file passed without <code>--format</code> is refused rather than read as a
+        <code>.env</code>. Bitwarden's "account restricted" exports only open in that Bitwarden account, so
+        export again as password protected.</li>
+      <li>Folder secrets (binary) only fit <code>k8s</code>; the text formats refuse them rather than corrupt them.</li>
+      <li>The Bitwarden key derivation (PBKDF2 and Argon2id) and encryption are checked against Bitwarden's
+        published test vectors. The files have not yet been imported into a live Bitwarden, 1Password or
+        KeePassXC account.</li>
+    </ul>
+
     <h3 id="export-key">Giving someone your vault key instead</h3>
 <pre class="block">you:   sec identity export --out key.txt --confirm
 them:  sec identity import key.txt</pre>
@@ -674,8 +726,12 @@ v.Delete("API_KEY")</pre>
       <li><b>Where the key lives.</b> By default the OS keyring on macOS and Windows, and a file in the
         vault folder (<code>identity.txt</code>, 0400) elsewhere. <code>vault.Create(dir, vault.WithBackend(vault.File))</code>
         keeps it in the folder everywhere: copy the folder and the vault moves with it.
-        A keyring key is filed under the folder's full path, so a keyring vault that is moved or renamed
-        no longer opens; use the file backend for a vault that travels.
+        A keyring key is filed under the vault's public key, so a keyring vault still opens after it is
+        moved or renamed on the same machine; to another machine, copy it with the file backend or
+        <code>sec identity export</code>. (Before v0.10 the entry was named after the folder; such vaults
+        still open, and get the new entry on first use.) Two copies of one vault folder on the same machine
+        share that entry: <code>sec identity move --to file</code> in one clears it for both, so copy
+        <code>identity.txt</code> to the other.
         <code>vault.WithIdentity(key)</code> opens a vault with a key you hold yourself, e.g. from a
         server's secret store.</li>
       <li><b>Close.</b> After <code>v.Close()</code> every call returns <code>vault.ErrClosed</code>.</li>

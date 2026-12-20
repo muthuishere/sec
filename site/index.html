@@ -21,6 +21,7 @@
     <ul>
       <li><a href="./" aria-current="page">Home</a></li>
       <li><a href="docs.html">Docs</a></li>
+      <li><a href="setup.html">Setup</a></li>
       <li><a href="recipes.html">Recipes</a></li>
       <li><a href="compare.html">Compare</a></li>
       <li><a href="https://github.com/muthuishere/sec">GitHub</a></li>
@@ -53,7 +54,7 @@
       </div>
       <p class="inote">Puts <code>sec</code> on your PATH and installs the agent skill into
       <code>~/.claude/skills</code> and <code>~/.agents/skills</code>. Downloaded a bare binary instead?
-      It installs the skill on its first run, and any later run keeps it current. Re-run the line to upgrade.
+      It installs the skill on its first run, and any later run keeps it current. Re-run the line to upgrade. Step by step for every setup: <a href="setup.html">setup</a>.
       Building <a href="docs.html#install">from source</a> works too.</p>
     </div>
 
@@ -113,6 +114,9 @@ sent <span class="red">[REDACTED:GH_TOKEN]</span>
 
 <span class="cm"># already have a .env? bring every KEY=value in at once</span>
 <span class="p">$</span> <span class="c">sec import .env</span>
+
+<span class="cm"># then run the app with all of them: nothing on disk, output scrubbed</span>
+<span class="p">$</span> <span class="c">sec run -- npm start</span>
 </pre>
     </div>
     <p class="cap"><b>Now ask your agent.</b> "List my GitHub repos." "Run the integration tests against
@@ -413,7 +417,7 @@ activity in the last 30 days (3):
     <div class="verbs">
       <div class="verb"><b>sec set</b><span>Store a value from stdin — <em>masked prompt on a TTY, never argv</em>.</span></div>
       <div class="verb"><b>sec exec</b><span>Run a command or script with <em>{{NAME}} placeholders filled</em>; output scrubbed.</span></div>
-      <div class="verb"><b>sec run</b><span>Run a command with <em>NAME injected as an env var</em>; output scrubbed.</span></div>
+      <div class="verb"><b>sec run</b><span>Run a command with <em>secrets as env vars</em>: named, or the whole project with <code>sec run -- app</code>; <code>--files</code> for apps that read files. Output scrubbed.</span></div>
       <div class="verb"><b>sec gen</b><span>Mint a password or token <em>straight into the vault and a .env</em> — never displayed.</span></div>
       <div class="verb"><b>sec where</b><span><em>Every placement and recent use</em> of a secret. The compromise-day question.</span></div>
       <div class="verb"><b>sec push</b><span>Put values, files or folders <em>where a program reads them</em> — .env, volume, ssh://, docker:// — and remember it.</span></div>
@@ -453,6 +457,7 @@ activity in the last 30 days (3):
     <div class="cta">
       <a class="btn btn-primary" href="#install">Install</a>
       <a class="btn btn-ghost" href="docs.html">Docs</a>
+      <a class="btn btn-ghost" href="setup.html">Setup</a>
       <a class="btn btn-ghost" href="recipes.html">Recipes</a>
       <a class="btn btn-ghost" href="compare.html">Compare</a>
       <a class="btn btn-ghost" href="https://github.com/muthuishere/sec">Source on GitHub</a>

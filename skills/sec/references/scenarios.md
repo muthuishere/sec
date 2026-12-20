@@ -7,8 +7,17 @@ Worked flows, step by step. Syntax is in [commands.md](commands.md); anything ma
 2. Yes: `sec exec -- curl -sS https://api.x.com -H "Authorization: Bearer {{STRIPE_KEY}}"`. Output comes back with `[REDACTED:STRIPE_KEY]`; that is normal.
 3. No: tell the owner `sec set STRIPE_KEY --source <url> --place`. Do not fetch it yourself.
 
-## 2. A tool wants env vars
-`sec run STRIPE_KEY,DB_URL=DATABASE_URL -- go test ./...` — values exist only in the child's environment.
+## 2. Run the app (or a tool) with its secrets
+1. Inside a repo with `.sec.toml` (or after `sec use P --env E`, or with `--project P --env E`):
+   `sec run -- npm start` — every secret of that project@env as env vars (project values, then
+   project@env, then the hub's team copy). Nothing is written to disk; output is scrubbed.
+   Outside a project it refuses: then name them.
+2. Just some, or renamed on the way in: `sec run STRIPE_KEY,DB_URL=DATABASE_URL -- go test ./...`.
+3. The app reads files (TLS certs, a service-account JSON, `/run/secrets`-style): add `--files`
+   (`sec run --files -- ./server`). Each secret is also `$SEC_FILES/NAME` (a folder secret is a
+   folder); point the app's config at `$SEC_FILES/…`. The folder is removed when the app exits,
+   Ctrl-C included. Files and folders reach the app only this way, never as env vars.
+4. Never `sec load` + read the `.env` to "see what the app gets"; `sec ls --project P --env E` lists names.
 
 ## 3. Set up a repo's `.env`
 1. `sec env list` (re-scans; never reuse an old path), ask which environment if unclear.

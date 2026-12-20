@@ -10,6 +10,7 @@ Trust and who-may-run-what: [permissions.md](permissions.md). Walkthroughs: [sce
 | what sec is on a machine / is it current | `sec remote status WHERE` (any sync route) |
 | install / upgrade / remove sec there (owner) | `sec remote install\|upgrade\|uninstall WHERE` — `--dry` first; you hand the owner the command |
 | check before sending | `sec sync A,B WHERE --dry` (names + remote key fingerprint, sends nothing) |
+| another tool's file (Bitwarden, 1Password, KeePassXC, k8s Secret, docker env-file, JSON, YAML) | `sec export --confirm --format F --out FILE` (owner; plaintext) · Bitwarden locked: `--password --format bitwarden` · in: `sec import FILE --format F` — [export-import.md](export-import.md) |
 | a program there reads a file / .env / folder | `sec push NAME WHERE` (`./app/.env`, `ssh://h/etc/app/certs`, `docker://c/run/secrets`) |
 | no connection at all | owner: `sec export --only A,B --for <their sec id> --out x.sec` (or `--password` instead of `--for`: no key swap); there: `sec import x.sec` |
 | GitHub / GCP secret | `sec push NAME gh://owner/repo[:env]` · `sec push NAME gcp://project` |

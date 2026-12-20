@@ -14,6 +14,8 @@ remote). Everything else is a copy of it or a use of it:
 sec init                                                   # age keypair → ~/.config/sec
 printf '%s' "$VALUE" | sec set STRIPE_KEY --source https://dashboard.stripe.com/apikeys
 sec exec -- curl -H "Authorization: Bearer {{STRIPE_KEY}}" https://api.stripe.com/v1/balance
+sec run -- npm start                                       # in a repo: every secret of its project@env, nothing on disk
+sec run --files -- ./server                                # …also as $SEC_FILES/NAME files, removed on exit
 sec env list                                               # environment → file → key count
 sec gen --save APP_DB_PW --env production=DB_PASSWORD      # an environment NAME, not a guessed .env
 sec push APP_DB_PW gh://muthuishere/app:production       # a GitHub Actions secret
@@ -30,6 +32,8 @@ sec sync DB_PW ssh://web+docker://api                      # ssh in, then into a
 sec sync DB_PW --from ssh://hetzner                        # …and back
 sec export --only DB_PW --for age1… --out x.sec            # another sec with no connection → sec import x.sec
 sec export --password --out all.sec                         # or locked with a password (never empty), no key swap
+sec export --password --format bitwarden --out bw.json     # other tools' formats: json yaml docker k8s bitwarden 1password keepassxc
+sec import export.csv --format 1password                   # …and back in from them
 sec remote status ssh://hetzner                            # sec there: version vs this one, vault y/n
 sec remote upgrade ssh://hetzner                           # bring it to this build; keeps sec.prev, rolls back on failure
                                                            # (install/upgrade/sync --install also put the agent skill there)
@@ -103,7 +107,7 @@ sec init
 
 `sec skill install` writes the skill built into the binary to `~/.claude/skills/sec` (and `$CLAUDE_CONFIG_DIR/skills/sec` when set) and
 `~/.agents/skills/sec` (`--from skills/sec` symlinks a checkout instead) and merges
-`Read(~/.config/sec/**)`, `Read(**/.env*)`, `Bash(sec get:*)`, `Bash(sec export:*)` into
+`Read(~/.config/sec/**)`, `Read(**/.env)`, `Read(**/.env.*)`, `Bash(sec get:*)`, `Bash(sec export:*)` into
 `~/.claude/settings.json` `permissions.deny` — so the harness, not the model, refuses.
 `sec sync` is deliberately not denied: it never shows a value, only the remote vault can open what
 it sends, and its own trust check (below) gates it.
@@ -152,8 +156,8 @@ run next — and a wrong usage prints the closest correct command.
   clean := vault.Redact(out, map[string]string{"API_KEY": key})
   ```
 
-  The key goes to the OS keyring on macOS/Windows by default, filed under the folder's full path,
-  so a moved keyring vault no longer opens. `WithBackend(vault.File)` keeps the key in the vault
+  The key goes to the OS keyring on macOS/Windows by default, filed under the vault's public key,
+  so a keyring vault still opens after a move or rename on the same machine. `WithBackend(vault.File)` keeps the key in the vault
   folder instead (copy the folder, the vault moves);
   `WithIdentity(key)` opens with a key you hold; `WithCaller(name)` / `OpenAs(name)` labels the
   audit log, where every read, write, delete, export and import is recorded. Unlike `sec export`, library

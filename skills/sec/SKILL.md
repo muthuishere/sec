@@ -9,7 +9,10 @@ description: >
   server / container / pod / another machine (→ sec sync), put certs / a key folder / a .env on
   a server or in a container or volume (→ sec push), which places use this key, a key leaked /
   rotate it, import the .env into the vault, GitHub Actions secrets, kamal deploy, which keys are missing, is everything in sync,
-  what happened to this secret, writing Go code that reads secrets (pkg/vault library).
+  what happened to this secret, writing Go code that reads secrets (pkg/vault library),
+  start / run / test the app with its secrets (→ sec run -- CMD), an app that reads certs or a
+  service-account JSON from files at runtime (→ sec run --files), move secrets in from or out to
+  Bitwarden, 1Password, KeePassXC, a Kubernetes Secret, a docker env-file, JSON or YAML (→ --format).
 ---
 
 # sec — the one vault
@@ -27,6 +30,8 @@ back with every value (and its base64/hex/url forms) replaced by `[REDACTED:NAME
 sec ls --json                                                    # names, never values
 sec exec -- curl -sS https://api.x.com -H "Authorization: Bearer {{STRIPE_KEY}}"
 sec run STRIPE_KEY,DB_URL=DATABASE_URL -- go test ./...          # as env vars
+sec run -- npm test                                              # in a repo: the whole project@env
+sec run --files -- ./server                                      # also $SEC_FILES/NAME files, removed on exit
 ```
 
 ## Hard rules
@@ -51,11 +56,12 @@ sec run STRIPE_KEY,DB_URL=DATABASE_URL -- go test ./...          # as env vars
 | when | read |
 |---|---|
 | you need the command for a task (run, env vars, render, seal, gen, files, import, logs, rotate, TLS) | [references/commands.md](references/commands.md) |
+| run / start / test the app with its secrets: `sec run -- CMD` (whole project@env), `--files` for apps that read files | [references/commands.md](references/commands.md) · [references/scenarios.md](references/scenarios.md) §2 |
 | secrets must reach a server, container, pod, CI, or a machine with no connection | [references/moving.md](references/moving.md) |
 | GitHub Actions: push secrets with `gh://`, or pull from the hub with `SEC_HUB_KEY` in a workflow | [references/github.md](references/github.md) |
 | `kamal deploy`, `.kamal/secrets` | [references/kamal.md](references/kamal.md) |
 | an ssh server, or a container / pod behind one: sync, push files, install sec there | [references/ssh.md](references/ssh.md) |
-| no connection: `sec export --for` / `sec import` (some or all secrets), importing a `.env` | [references/export-import.md](references/export-import.md) |
+| no connection: `sec export --for` / `sec import` (some or all secrets), importing a `.env`, other tools' formats (`--format` json, yaml, docker, k8s, bitwarden, 1password, keepassxc) in or out | [references/export-import.md](references/export-import.md) |
 | writing Go code that needs secrets or its own encrypted store: `pkg/vault` | [references/library.md](references/library.md) |
 | the team's shared secrets: `sec hub` pull/push, hub users, `SEC_HUB_KEY` in CI | [references/moving.md](references/moving.md) |
 | unsure whether you may run something, a sync warning appears, vault is read-only, deny rules | [references/permissions.md](references/permissions.md) |

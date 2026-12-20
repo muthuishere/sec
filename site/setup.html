@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sec — setup, every way to use it</title>
+<meta name="description" content="Step-by-step setup for sec: install, your coding agent, a repo, local runs, servers, Docker, Kubernetes, Kamal, CI, a team hub, offline, other tools, Go, rotation, Windows.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="logo" href="./"><em>sec</em> —&nbsp;one vault</a>
+    <ul>
+      <li><a href="./">Home</a></li>
+      <li><a href="docs.html">Docs</a></li>
+      <li><a href="setup.html" aria-current="page">Setup</a></li>
+      <li><a href="recipes.html">Recipes</a></li>
+      <li><a href="compare.html">Compare</a></li>
+      <li><a href="https://github.com/muthuishere/sec">GitHub</a></li>
+    </ul>
+  </div>
+</nav>
+
+
+<header class="hero" style="padding-bottom:20px">
+  <div class="wrap">
+    <div class="kicker">setup</div>
+    <h1>Every way to use sec, step by step.</h1>
+    <p class="lede">One section per setup. Each starts from nothing and ends with a command that shows it works.
+    Steps marked <b>[owner]</b> need the owner (a terminal on stdin, or <code>SEC_OWNER=1</code>); an agent hands
+    them over as an exact command and never sets <code>SEC_OWNER</code> itself.
+    Short worked flows are in <a href="recipes.html">recipes</a>; every flag is in <a href="docs.html">docs</a>.</p>
+  </div>
+</header>
+
+<section class="doc" style="padding-top:10px">
+  <div class="wrap">
+
+    <div class="toc">
+      <ul>
+        <li><a href="#install">Install and first vault</a></li>
+        <li><a href="#agent">Your coding agent</a></li>
+        <li><a href="#repo">A repo with a .env</a></li>
+        <li><a href="#local">Run your app locally</a></li>
+        <li><a href="#server">A server over ssh</a></li>
+        <li><a href="#docker">Docker / compose</a></li>
+        <li><a href="#k8s">Kubernetes</a></li>
+        <li><a href="#kamal">Kamal</a></li>
+        <li><a href="#ci">GitHub Actions / CI</a></li>
+        <li><a href="#hub">A team hub</a></li>
+        <li><a href="#offline">Another machine, no connection</a></li>
+        <li><a href="#migrate">Moving in from or out to another tool</a></li>
+        <li><a href="#library">Go programs</a></li>
+        <li><a href="#rotate">Rotate and leaks</a></li>
+        <li><a href="#windows">Windows</a></li>
+      </ul>
+    </div>
+
+    <div class="note">
+      <b>Which verb moves secrets?</b> Another sec you can reach: <code>sec sync</code>. A program that reads a
+      file, .env or folder: <code>sec push</code>. No connection: <code>sec export</code> + <code>sec import</code>.
+      sec itself: <code>sec remote</code>. More in <code>sec help move</code>.
+    </div>
+
+    <!-- 1 -->
+    <h2 id="install">Install and first vault</h2>
+    <ol>
+      <li>Install. On macOS or Linux:
+<pre class="block">curl -fsSL https://raw.githubusercontent.com/muthuishere/sec/main/install.sh | sh</pre>
+      It puts <code>sec</code> in <code>~/.local/bin</code> (or <code>$SEC_BIN_DIR</code>), adds that folder to your shell's rc file if it is not on PATH, and runs <code>sec skill install</code>. Open a new shell afterwards. On Windows see <a href="#windows">Windows</a>. From source: <a href="docs.html#install-source">docs</a>.</li>
+      <li>Create the key and an empty vault:
+<pre class="block">sec init
+sec init --backend file          # servers, containers, CI</pre></li>
+      <li>See where the key lives. macOS and Windows default to the OS keyring. Linux, BSD, containers and CI default to a file, <code>identity.txt</code> (0400), in the sec home (<code>~/.config/sec</code>, or <code>SEC_HOME</code>).
+<pre class="block">sec identity                     # backend and location, never the key
+sec identity move --to file      # [owner]  or: --to keyring</pre></li>
+      <li><b>[owner]</b> Back up the key. The vault cannot be recovered without it. Put the file in a password manager, then delete it.
+<pre class="block">sec identity export --out k.txt --confirm</pre></li>
+      <li>Store a first secret. On a terminal the prompt is masked.
+<pre class="block">sec set OPENAI_API_KEY</pre></li>
+    </ol>
+    <p><b>Check:</b></p>
+<pre class="block">sec ok                           # "vault unlocked, 1 secret(s), key in ..."
+sec ls                           # names, versions, never values</pre>
+    <p>More: <a href="docs.html#install">install and upgrade</a>, <a href="docs.html#identity">sec identity</a>.</p>
+
+    <!-- 2 -->
+    <h2 id="agent">Your coding agent</h2>
+    <ol>
+      <li>Install the skill. The installer already ran this; run it again any time.
+<pre class="block">sec skill install</pre>
+      It writes the skill to <code>~/.claude/skills/sec</code> and <code>~/.agents/skills/sec</code> (and <code>$CLAUDE_CONFIG_DIR/skills/sec</code> when that is set). Every later <code>sec</code> run keeps it current.</li>
+      <li>The same command adds deny rules to the client's <code>settings.json</code> (<code>permissions.deny</code>), so the harness refuses, not the model:
+<pre class="block">Read(~/.config/sec/**)
+Read(**/.env)
+Read(**/.env.*)
+Bash(sec get:*)
+Bash(sec export:*)</pre>
+      <code>sec skill install --no-settings</code> skips the deny rules. <code>sec sync</code> is deliberately not denied.</li>
+      <li>It also adds the pre-tool guard, <code>sec hook --client claude</code>. You do not run it by hand. It keeps an agent's shell commands, reads and searches out of <code>.env</code> and the vault, and refuses direct writes to them. A refusal means the guard is working; use the command it suggests.</li>
+      <li>Tell the agent to write <code>{{NAME}}</code> and hand it to sec:
+<pre class="block">sec exec -- curl -sS https://api.x.com -H "Authorization: Bearer {{STRIPE_KEY}}"
+sec run STRIPE_KEY,DB_URL=DATABASE_URL -- go test ./...</pre>
+      Output comes back with <code>[REDACTED:STRIPE_KEY]</code>. That is normal.</li>
+    </ol>
+    <p><b>The agent can:</b> <code>ls exec run render seal gen set import keys where logs ok env id</code>; <code>get --out FILE</code>; <code>sync</code> to a target whose key is already pinned or saved, and <code>sync --from</code> it; <code>push</code>, <code>rotate</code> and <code>ok</code> to places already recorded; <code>target ls</code> and <code>remote status</code>.</p>
+    <p><b>[owner]</b> <b>The agent cannot:</b> <code>get --print</code>, <code>export</code>, the first <code>sync</code> or <code>push</code> to another machine, <code>sync --install</code> and <code>--repin</code>, <code>remote install|upgrade|uninstall</code>, <code>identity move|export|import|adopt</code>. <code>remote uninstall --purge</code> works only for a person at a real terminal. The agent hands over the exact command instead. Full table: <a href="docs.html#owner-only">owner-only matrix</a>.</p>
+    <p><b>Check:</b></p>
+<pre class="block">sec ok                           # prints "agent hook installed", or the command to fix it</pre>
+
+    <!-- 3 -->
+    <h2 id="repo">A repo with a .env</h2>
+    <ol>
+      <li>Import the file. With no <code>.sec.toml</code>, sec writes one named after the repo.
+<pre class="block">sec env list                     # which dotenv files exist, names only
+sec import .env
+sec import .env.production --project billing --env production</pre></li>
+      <li>Edit <code>.sec.toml</code> for your environments, and commit it. It holds no secrets.
+<pre class="block">project = "billing"
+envs = ["dev", "staging", "production"]
+default_env = "dev"</pre></li>
+      <li>Switch environment on your machine only:
+<pre class="block">sec use staging                  # show: sec use · clear: sec use --unset</pre></li>
+      <li>Write the values back to a file for Taskfile, compose or any tool that reads <code>.env</code>. The file is 0600 and git-ignored. When a hub is set, the team's copy wins.
+<pre class="block">sec load                         # this repo's project@env → .env
+sec load prod .env.prod          # another env, another file</pre>
+      After editing the file, <code>sec save</code> takes the changes back (and pushes them to the hub, if you use one).</li>
+      <li>Keep a file or folder in sec as well (service-account JSON, certs). The path goes in <code>.sec.toml</code>; <code>sec load</code> puts it back.
+<pre class="block">sec add config/service-account.json certs/</pre></li>
+      <li>See what a template needs and what is missing:
+<pre class="block">sec keys .env.example</pre></li>
+    </ol>
+    <p><b>Check:</b> <code>sec keys .env.example</code> exits 1 and lists keys the file needs that the vault lacks. <code>sec ls --project billing --env production</code> lists what came in. <code>sec use</code> shows the current context.</p>
+    <p>More: <a href="docs.html#project">projects and environments</a>, <a href="recipes.html#dotenv">recipe</a>.</p>
+
+    <!-- 4 -->
+    <h2 id="local">Run your app locally</h2>
+    <ol>
+      <li>The simplest: inside the repo, give the app everything its project and environment hold.
+        Nothing is written to disk and output is scrubbed. Outside a project it refuses, so it never
+        hands over your whole vault.
+<pre class="block">sec run -- npm start                 # every secret of this project@env, as env vars
+sec use staging &amp;&amp; sec run -- npm start   # another environment</pre></li>
+      <li>An app that reads files (certs, a service-account JSON, <code>/run/secrets</code>-style): add
+        <code>--files</code>. Each secret is also <code>$SEC_FILES/NAME</code>, a folder secret is a folder, and the
+        folder is removed when the app exits, Ctrl-C included. It is in RAM on Linux and in your temp
+        folder on macOS and Windows.
+<pre class="block">sec run --files -- ./server          # the app reads $SEC_FILES/TLS, $SEC_FILES/CERTS/ca.pem</pre></li>
+      <li>Just some secrets, or under another env var name (<code>NAME=VAR</code>):
+<pre class="block">sec run OPENAI_API_KEY -- python app.py
+sec run DB_PW=PGPASSWORD -- psql -h db -U app</pre></li>
+      <li>A credential inside an argument or body, or a whole script:
+<pre class="block">sec exec -- curl -H 'Authorization: Bearer {{GH_TOKEN}}' https://api.github.com/user
+sec exec -f deploy.sh</pre></li>
+      <li>Taskfile or docker compose that reads a <code>.env</code>:
+<pre class="block">sec load &amp;&amp; task build           # Taskfile.yml: dotenv: ['.env']
+sec load &amp;&amp; docker compose up</pre></li>
+      <li>A config file that needs secrets: write a template with <code>{{NAME}}</code> in it, then render it. The output is 0600 and the placement is recorded, so <code>sec rotate</code> re-renders it.
+<pre class="block">sec render config.tmpl.yaml --out config.yaml</pre></li>
+      <li>A daemon with no terminal that reads one value from a file:
+<pre class="block">sec get DB_PW --out /run/app/pgpass</pre>
+      It makes a NEW 0600 file and refuses an existing file or a symlink. Every write is audited.</li>
+    </ol>
+    <p><b>Check:</b> run the command and look for <code>[REDACTED:NAME]</code> where a value would be. <code>sec where NAME</code> lists the rendered and loaded files; <code>sec logs NAME --since 7d</code> shows each use.</p>
+    <p>More: <a href="docs.html#use">use</a>, <a href="recipes.html#file">recipe</a>.</p>
+
+    <!-- 5 -->
+    <h2 id="server">A server over ssh</h2>
+    <p>Plain ssh access is enough for <code>push</code> (it needs only <code>sh</code> and <code>tar</code> there). <code>sync</code> needs sec on the server.</p>
+    <ol>
+      <li>Save the host under a short name (optional):
+<pre class="block">sec target add web ssh://deploy@web</pre></li>
+      <li>A program there reads a file, <code>.env</code> or folder: push it. The path is on the server.
+<pre class="block">sec push TLS ssh://web/etc/app/certs
+sec push DB_PW,API_KEY ssh://web/etc/app/.env</pre>
+      <b>[owner]</b> the first push to another machine. After that, <code>rotate</code> and <code>ok</code> re-push by themselves. Editing one line of a remote <code>.env</code> is not supported: push the whole file.</li>
+      <li>Or put sec on the server and sync into its own vault. <b>[owner]</b>
+<pre class="block">sec remote install ssh://web --dry
+sec remote install ssh://web     # never root; into ~/.local/bin, then sec init
+sec remote status ssh://web      # version vs this one, vault y/n</pre></li>
+      <li>Check before sending, then sync. <b>[owner]</b> for the first contact, which pins the server's key. An agent may sync once the key is pinned or saved with <code>sec target add web-key age1…</code>.
+<pre class="block">sec sync DB_PW,API_KEY ssh://web --dry   # names + remote key fingerprint, nothing sent
+sec sync DB_PW,API_KEY ssh://web
+sec sync DB_PW --from ssh://web          # the other way</pre></li>
+      <li>Through a jump host:
+<pre class="block">sec sync DB_PW ssh://bastion+ssh://db</pre></li>
+      <li>On the server, run the app with <code>sec run NAME -- app</code> or <code>sec exec</code>, never <code>sec get --print</code>.</li>
+    </ol>
+    <p><b>Trouble:</b> "sec not found": <b>[owner]</b> <code>sec sync … --install</code>. "REMOTE KEY CHANGED": stop and tell the owner. Never <code>--repin</code> on your own.</p>
+    <p><b>Check:</b> <code>sec where TLS</code> lists every place, <code>sec remote status ssh://web</code> shows the far end, <code>sec ok --dry</code> reports stale copies.</p>
+    <p>More: <a href="docs.html#sync">sync</a>, <a href="docs.html#push">push</a>, <a href="recipes.html#certs">recipe</a>.</p>
+
+    <!-- 6 -->
+    <h2 id="docker">Docker / compose</h2>
+    <ol>
+      <li>A file inside a running container (also <code>podman://</code>):
+<pre class="block">sec push DB_PW docker://api/run/secrets/db_pw</pre>
+      <b>[owner]</b> the first push.</li>
+      <li>Into the vault of sec running in the container. If sec is not there yet, <b>[owner]</b> add <code>--install</code>.
+<pre class="block">sec sync DB_PW docker://api --dry
+sec sync DB_PW docker://api --install
+sec sync DB_PW docker://api</pre></li>
+      <li>A container on a remote host: chain the hops with <code>+</code>.
+<pre class="block">sec sync DB_PW ssh://web+docker://api
+sec push TLS ssh://web+docker://api/run/certs</pre></li>
+      <li>A compose file that reads a <code>.env</code> (for example through <code>env_file</code>): load it first.
+<pre class="block">sec load &amp;&amp; docker compose up</pre></li>
+      <li>A plain env file for <code>docker run --env-file</code>. <b>[owner]</b> This is plaintext, so it needs <code>--confirm</code>. Delete it after use. Multi-line values are refused (use <code>--format env</code>).
+<pre class="block">sec export --confirm --format docker --out app.env
+docker run --env-file app.env myimage</pre></li>
+    </ol>
+    <p><b>Check:</b> <code>sec remote status docker://api</code>, <code>sec where DB_PW</code>.</p>
+    <p>More: <a href="docs.html#routes">routes</a>, <a href="docs.html#export-formats">formats</a>.</p>
+
+    <!-- 7 -->
+    <h2 id="k8s">Kubernetes</h2>
+    <p>Needs <code>kubectl</code> to reach the pod. Without a live route, use the manifest in step 4.</p>
+    <ol>
+      <li>Check what would be sent. A saved or pinned key is needed for an agent; the first contact is <b>[owner]</b>.
+<pre class="block">sec sync DB_PW,API_KEY k8s://prod/api-7d9f/app --dry</pre></li>
+      <li>Sync into the pod's own vault. If sec is not there, <b>[owner]</b> <code>sec remote install k8s://prod/api-7d9f/app</code> or add <code>--install</code>.
+<pre class="block">sec sync DB_PW,API_KEY k8s://prod/api-7d9f/app
+sec sync DB_PW,API_KEY ssh://bastion+k8s://prod/api-7d9f   # via a bastion</pre></li>
+      <li>Or put a file inside the pod, via <code>kubectl exec</code>:
+<pre class="block">sec push TLS k8s://api-7d9f/run/certs</pre></li>
+      <li>Or write a Secret manifest. <b>[owner]</b> It is plaintext (base64), so it needs <code>--confirm</code>. Apply it, then delete it.
+<pre class="block">sec export --confirm --format k8s --out secret.yaml
+kubectl apply -f secret.yaml
+rm secret.yaml</pre></li>
+    </ol>
+    <p><b>Check:</b> <code>sec remote status k8s://prod/api-7d9f/app</code>, <code>sec where DB_PW</code>.</p>
+    <p>More: <a href="recipes.html#k8s">recipe</a>, <a href="docs.html#routes">routes</a>.</p>
+
+    <!-- 8 -->
+    <h2 id="kamal">Kamal</h2>
+    <ol>
+      <li>Keep <code>.kamal/secrets</code> to references only. Commit it: it holds no values.
+<pre class="block">KAMAL_REGISTRY_PASSWORD=$KAMAL_REGISTRY_PASSWORD
+DATABASE_URL=$DATABASE_URL
+RAILS_MASTER_KEY=$RAILS_MASTER_KEY</pre></li>
+      <li>Let sec supply the values as env vars for the one <code>kamal</code> process. Nothing is printed and nothing lands on disk.
+<pre class="block">sec run KAMAL_REGISTRY_PASSWORD,DATABASE_URL,RAILS_MASTER_KEY -- kamal deploy
+sec run REGISTRY_PW=KAMAL_REGISTRY_PASSWORD,DB_PW=DATABASE_URL -- kamal deploy   # rename on the way in
+sec run app@production:DATABASE_URL -- kamal deploy                                # a scoped name arrives as DATABASE_URL</pre>
+      An agent may run these: it sees names, never values.</li>
+      <li>From CI or your own runner: use the same <code>.kamal/secrets</code>, and supply the env vars from GitHub secrets or from the hub with <code>SEC_HUB_KEY</code>. See <a href="#ci">GitHub Actions / CI</a>.</li>
+    </ol>
+    <p><b>Do not:</b> put <code>$(sec get X --print)</code> in <code>.kamal/secrets</code> (<code>--print</code> is owner-only, so an agent or CI deploy fails). Do not run <code>kamal secrets fetch</code> or <code>kamal secrets print</code>: they print values. Do not commit a generated <code>.env</code> next to <code>config/deploy.yml</code>.</p>
+    <p><b>Check:</b></p>
+<pre class="block">sec seal FILE --check            # exit 1 = a real value is in FILE (use it on anything you plan to commit)
+sec ls                           # the names Kamal's secrets file refers to are in the vault</pre>
+
+    <!-- 9 -->
+    <h2 id="ci">GitHub Actions / CI</h2>
+    <p>Pick one way per repo. Never hand-type <code>gh secret set</code>.</p>
+    <h3>A. Push each secret into GitHub (simplest)</h3>
+    <ol>
+      <li>Have <code>gh</code> signed in. <b>[owner]</b> The first push to a new repo.
+<pre class="block">sec push DB_PW,API_KEY gh://owner/repo               # repo-level Actions secrets
+sec push DB_PW gh://owner/repo:production            # environment-level
+sec push DB_PW gh://owner/repo --as DATABASE_PASSWORD</pre></li>
+      <li>The workflow reads <code>${{ secrets.DB_PW }}</code> as usual. <code>sec rotate DB_PW</code> re-pushes it.</li>
+    </ol>
+    <p><b>Check:</b> <code>sec where DB_PW</code> lists the GitHub copy.</p>
+
+    <h3>B. Pull from the team hub at run time (one GitHub secret)</h3>
+    <ol>
+      <li><b>[owner]</b> Make a key for CI and a read-only hub user scoped to one project and env.
+<pre class="block">ssh-keygen -t ed25519 -N '' -f ci -C ci
+sec hub user add ci-billing ci.pub --role read --project billing --env production</pre></li>
+      <li>Store the private half (<code>ci</code>) as the repo secret <code>SEC_HUB_KEY</code>, then delete the local file.</li>
+      <li>In the workflow, <code>sec run</code> pulls <code>project@env</code> into memory: no <code>sec init</code>, nothing on disk.
+<pre class="block">env:
+  SEC_HUB_KEY: ${{ secrets.SEC_HUB_KEY }}
+  SEC_ENV: production
+  SEC_PROJECT: billing        # only needed when the checkout has no .sec.toml
+  SEC_READONLY: "1"
+steps:
+  - uses: actions/checkout@v4
+  - run: curl -fsSL https://raw.githubusercontent.com/muthuishere/sec/main/install.sh | sh
+  - run: sec run DB_PW=DATABASE_URL -- ./deploy.sh</pre></li>
+    </ol>
+    <p><b>Read-only vault.</b> <code>SEC_READONLY=1</code> means the vault can be used but never changed. Only <code>ls run exec render seal keys where logs env id use project</code> work; anything else is refused. Report it; do not look for a way around.</p>
+<pre class="block">SEC_READONLY=1 sec run DB_PW -- ./e2e.sh</pre>
+    <p><b>Do not:</b> store <code>SEC_IDENTITY</code> (the vault's private key) as a GitHub secret, give CI a hub key with <code>--role write</code> or without a project and env scope, or <code>echo</code> a secret in a step.</p>
+    <p><b>Check:</b> <code>sec hub log -n 5</code> (or <code>sec logs --hub</code>) shows the pull; <code>sec ls</code> in the job lists names.</p>
+
+    <!-- 10 -->
+    <h2 id="hub">A team hub</h2>
+    <p>One ssh-only server you run. Users are ssh keys with <code>read</code> or <code>write</code> per project, optionally per env. Values are encrypted at rest with the server's own key: you run it, so you trust it.</p>
+    <ol>
+      <li>On the server, start it. The first <code>--admin</code> user is the admin. Keep it running with <code>deploy/sec-hub.service</code> (systemd) in the repo.
+<pre class="block">sec hub serve --data /srv/sec-hub --listen :2222 --admin alice=alice.pub</pre></li>
+      <li>On each machine, log in once. It is kept in your sec home, never in the repo.
+<pre class="block">sec login ssh://hub.example.com:2222
+sec login https://hub.example.com        # the hub also speaks https</pre></li>
+      <li><b>[owner]</b> Add people. Roles are <code>read</code> or <code>write</code>.
+<pre class="block">sec hub user add bob bob.pub --role write --project billing --env dev
+sec hub user ls
+sec hub user rm bob</pre></li>
+      <li><b>[owner]</b> Publish a project's values from your vault, once:
+<pre class="block">sec hub push production</pre>
+      <code>hub push</code> replaces that env on the hub; the old copy is kept.</li>
+      <li>Day to day, in the repo:
+<pre class="block">sec load                         # team copy → .env
+$EDITOR .env &amp;&amp; sec save         # your changes → vault → hub, merged
+sec add config/sa.json certs/    # files and folders too; sec load puts them back
+sec hub pull dev                 # hub → project@env in the local vault</pre></li>
+    </ol>
+    <p>The hub's web UI is optional: see <a href="docs.html#hub">docs</a>. For CI, see <a href="#ci">GitHub Actions / CI</a> B.</p>
+    <p><b>Check:</b> <code>sec hub user ls</code>, <code>sec hub log -n 10</code> (names, never values), and <code>sec load</code> prints names only.</p>
+
+    <!-- 11 -->
+    <h2 id="offline">Another machine, no connection</h2>
+    <p>Email, USB or an air gap. The file travels; the key or password does not travel with it.</p>
+    <h3>Sealed to that machine's key</h3>
+    <ol>
+      <li>On the receiving machine:
+<pre class="block">sec id                                                   # prints age1…</pre></li>
+      <li><b>[owner]</b> On this machine. Names go in <code>--only</code>; leave it out for every secret.
+<pre class="block">sec export --only DB_PW,API_KEY --for age1… --out x.sec
+sec target add bob age1…                                 # or save the key under a name
+sec export --for bob --out all.sec</pre></li>
+      <li>Carry the file over. <code>x.sec</code> opens only with that machine's key.</li>
+      <li>On the receiving machine:
+<pre class="block">sec import x.sec</pre></li>
+    </ol>
+    <h3>Locked with a password (no key swap)</h3>
+    <ol>
+      <li><b>[owner]</b> A password of at least 8 characters is always required; empty is refused and nothing is written.
+<pre class="block">sec export --password --out all.sec</pre></li>
+      <li>Send the password by a different channel than the file.</li>
+      <li>On the receiving machine, <code>sec import all.sec</code> asks for it. With no terminal, set <code>SEC_PASSWORD</code>: keep it in sec and inject it.
+<pre class="block">sec import all.sec
+sec run BUNDLE_PW=SEC_PASSWORD -- sec import all.sec</pre></li>
+    </ol>
+    <p>The receiver gets a copy. A value changed later does not follow: export again, or use the <a href="#hub">hub</a>. For your own second laptop, <code>sec identity export</code> also works, but it hands over the key that opens everything: never for another person.</p>
+    <p><b>Check:</b> <code>sec import</code> prints what it stored; then <code>sec ls</code> on that machine.</p>
+    <p>More: <a href="docs.html#export">export and import</a>, <a href="recipes.html#offline">recipe</a>.</p>
+
+    <!-- 12 -->
+    <h2 id="migrate">Moving in from or out to another tool</h2>
+    <p><code>--format F</code> on <code>sec export</code> and <code>sec import</code> speaks other tools' files. F is one of <code>json</code>, <code>yaml</code>, <code>docker</code>, <code>k8s</code>, <code>bitwarden</code>, <code>1password</code>, <code>keepassxc</code> (and <code>env</code>, the default).</p>
+    <table class="docs-table">
+      <thead><tr><th><code>--format</code></th><th>Writes</th><th>Read by</th></tr></thead>
+      <tbody>
+        <tr><td><code>env</code></td><td><code>.env</code></td><td>any dotenv loader; compose <code>env_file</code></td></tr>
+        <tr><td><code>json</code></td><td>flat <code>{"NAME":"value"}</code></td><td>an AWS Secrets Manager secret string, scripts</td></tr>
+        <tr><td><code>yaml</code></td><td>flat <code>NAME: value</code></td><td>Helm values, scripts</td></tr>
+        <tr><td><code>docker</code></td><td><code>NAME=value</code>, literal</td><td><code>docker run --env-file</code></td></tr>
+        <tr><td><code>k8s</code></td><td><code>kind: Secret</code>, base64</td><td><code>kubectl apply -f</code></td></tr>
+        <tr><td><code>bitwarden</code></td><td>Bitwarden <code>.json</code></td><td>Bitwarden import, KeePassXC</td></tr>
+        <tr><td><code>1password</code></td><td>CSV: Title, Website, Username, Password, Notes</td><td>1Password CSV import</td></tr>
+        <tr><td><code>keepassxc</code></td><td>CSV: Group, Title, Username, Password, URL, Notes</td><td>KeePassXC CSV import</td></tr>
+      </tbody>
+    </table>
+    <h3>Out of sec</h3>
+    <ol>
+      <li><b>[owner]</b> Every export format is plaintext and needs <code>--confirm</code>. The one exception is Bitwarden, which has its own password lock: use <code>--password</code> (never empty) and no <code>--confirm</code>.
+<pre class="block">sec export --confirm --format json --out secrets.json
+sec export --confirm --format k8s --out secret.yaml
+sec export --password --format bitwarden --out bw.json     # import in Bitwarden with the same password
+sec export --confirm --format 1password --out 1p.csv</pre></li>
+      <li>Hand the file to the other tool, then delete it. Prefer <code>sec sync</code>, <code>--for</code> or <code>--password</code> whenever the other side is a sec.</li>
+    </ol>
+    <h3>Into sec</h3>
+    <ol>
+      <li>Import. Titles become names (<code>Stripe key</code> becomes <code>STRIPE_KEY</code>); the value is the password field, else a hidden field, else the notes.
+<pre class="block">sec import bw.json --format bitwarden                      # a locked one asks for the password
+sec import export.csv --format 1password
+sec import keepass.csv --format keepassxc
+sec import secrets.json --format json</pre></li>
+      <li>A name collision stops the import before anything is stored. Delete the plaintext source file afterwards: sec reminds you.</li>
+    </ol>
+    <p>Notes: a JSON or k8s file without <code>--format</code> is refused, not read as a <code>.env</code>. Folder secrets only fit <code>k8s</code>. Bitwarden's "account restricted" exports open only in that account: export again as password protected. The Bitwarden lock is checked against Bitwarden's published test vectors, but the files have not yet been imported into a live Bitwarden, 1Password or KeePassXC account.</p>
+    <p><b>Check:</b> <code>sec ls</code> and <code>sec keys</code> after an import.</p>
+    <p>More: <a href="docs.html#export-formats">formats</a>.</p>
+
+    <!-- 13 -->
+    <h2 id="library">Go programs</h2>
+    <p>For code that needs a secret at start, or its own encrypted store. To run a command with secrets, use <code>sec run</code> or <code>sec exec</code> instead: the library gives the program the value.</p>
+    <ol>
+      <li>Add the package:
+<pre class="block">go get github.com/muthuishere/sec/pkg/vault</pre></li>
+      <li>Open a vault. <code>Open()</code> is the user's own sec vault, the one the CLI uses.
+<pre class="block">import "github.com/muthuishere/sec/pkg/vault"
+
+v, err := vault.Open()                // the user's own sec vault
+v, err := vault.Create("./myvault")   // first time: new vault, new key (vault.ErrExists if there)
+v, err := vault.OpenDir("./myvault")  // every time after
+defer v.Close()                       // later calls return vault.ErrClosed</pre></li>
+      <li>Use it. The value comes from the program, never a literal in code.
+<pre class="block">v.Set("API_KEY", value)
+key, err := v.Get("API_KEY")          // vault.ErrNotFound if missing; never log it
+names, _ := v.List()
+ok := v.Has("API_KEY")
+v.Delete("API_KEY")</pre></li>
+      <li>Choose where the key lives, for a vault that travels or runs on a server:
+<pre class="block">vault.Create(dir, vault.WithBackend(vault.File))       // key in the folder (identity.txt)
+vault.OpenDir(dir, vault.WithIdentity(key))            // a key the program holds
+vault.OpenDir(dir, vault.WithCaller("myapp"))          // name in the audit log</pre></li>
+      <li>Keep values out of output:
+<pre class="block">clean := vault.Redact(out, map[string]string{"API_KEY": key})
+w := vault.NewRedactor(os.Stdout, secrets)</pre></li>
+      <li>In tests, use a temp dir and the file backend, with an obvious fake value:
+<pre class="block">v, err := vault.Create(t.TempDir(), vault.WithBackend(vault.File))</pre></li>
+    </ol>
+    <p>Bundles from <code>v.Export</code> / <code>v.ExportWithPassword</code> and from <code>sec export</code> are interchangeable. Library <code>Export</code> is not owner-gated: the program already holds the vault.</p>
+    <p><b>Check:</b> every get, set, delete, export and import is audited. <code>sec logs</code> shows them as <code>lib.*</code> lines.</p>
+    <p>More: <a href="docs.html#go">Go library</a>.</p>
+
+    <!-- 14 -->
+    <h2 id="rotate">Rotate and leaks</h2>
+    <ol>
+      <li>Find every place the secret lives and who used it:
+<pre class="block">sec where NAME
+sec logs NAME --since 7d</pre></li>
+      <li>Replace it everywhere. Either generate a new value (optionally with a hook that changes it at the provider), or paste a new one on stdin:
+<pre class="block">sec rotate NAME --gen --hook ./alter-user.sh
+sec rotate NAME                  # paste the new value</pre>
+      Rotate re-pushes every placed copy and lists the manual steps.</li>
+      <li>Revoke the old value at the provider. List what is still to revoke, then drop the old versions:
+<pre class="block">sec logs --retired
+sec rotate NAME --purge</pre></li>
+      <li>Run the health check:
+<pre class="block">sec ok --dry                     # report only
+sec ok                           # re-push stale copies, list missing keys and old versions</pre></li>
+    </ol>
+    <p>If rotate refuses ("belong to the same name in another scope" or "hold a different value"), a placement record is stale. Drop the record, not the secret: <code>sec unplace NAME TARGET --dry</code>, then without <code>--dry</code>.</p>
+    <p>If a value was pasted in chat, store it with <code>sec set NAME</code> and rotate it once the real source can mint a new one.</p>
+    <p><b>Check:</b> <code>sec ok</code> ends with "all okay"; <code>sec logs --retired</code> is empty once the old values are revoked.</p>
+    <p>More: <a href="docs.html#rotate">rotate</a>, <a href="recipes.html#leak">recipe</a>.</p>
+
+    <!-- 15 -->
+    <h2 id="windows">Windows</h2>
+    <p>Same verbs as everywhere else.</p>
+    <ol>
+      <li>Install from cmd, with no PowerShell and no Administrator. It uses <code>curl.exe</code> (built into Windows 10 and later), picks <code>arm64</code> or <code>amd64</code>, installs into <code>%USERPROFILE%\.local\bin</code> (or <code>%SEC_BIN_DIR%</code>), and adds that folder to your user PATH. Open a new shell afterwards.
+<pre class="block">curl.exe -fsSL https://raw.githubusercontent.com/muthuishere/sec/main/install.cmd -o "%TEMP%\sec-install.cmd" &amp;&amp; "%TEMP%\sec-install.cmd"</pre></li>
+      <li>Create the vault. The key goes to the Windows credential store by default. The sec home is <code>%USERPROFILE%\.config\sec</code> unless <code>SEC_HOME</code> or <code>XDG_CONFIG_HOME</code> is set.
+<pre class="block">sec init
+sec identity</pre></li>
+      <li>To put sec on a Windows machine over ssh, <b>[owner]</b> use <code>--install</code>. It detects PowerShell on the far end and streams the right build into <code>%LOCALAPPDATA%\Programs\sec</code>.
+<pre class="block">sec sync DB_PW ssh://winbox --install</pre></li>
+    </ol>
+    <p><b>Check:</b> <code>sec ok</code>, and <code>sec remote status ssh://winbox</code> for the far end.</p>
+    <p>More: <a href="docs.html#windows">Windows notes</a>.</p>
+
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div>sec — one vault for you, your team and your agents.</div>
+    <div><a href="https://github.com/muthuishere/sec">github.com/muthuishere/sec</a></div>
+  </div>
+</footer>
+
+</body>
+</html>

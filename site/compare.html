@@ -18,6 +18,7 @@
     <ul>
       <li><a href="./">Home</a></li>
       <li><a href="docs.html">Docs</a></li>
+      <li><a href="setup.html">Setup</a></li>
       <li><a href="recipes.html">Recipes</a></li>
       <li><a href="compare.html" aria-current="page">Compare</a></li>
       <li><a href="https://github.com/muthuishere/sec">GitHub</a></li>
@@ -111,7 +112,7 @@
       <div class="pane was">
         <span class="tag">pick Doppler / Infisical / Vault instead</span>
         <h3>When the secret belongs to a team, not a laptop</h3>
-        <p>sec has no web dashboard, no project→environment hierarchy, no approval workflow, no RBAC,
+        <p>sec has project and environment scopes (<code>project@env:NAME</code>) but no web dashboard, no approval workflow, no RBAC,
         no audit console, no SSO, and sharing is <code>sec sync</code> to a pinned key. <b>For ten engineers and four
         environments, that is the wrong tool and you will feel it in week two.</b> Vault additionally
         does the thing that beats every broker: <b>dynamic, short-lived credentials</b> — a secret that
