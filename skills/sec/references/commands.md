@@ -4,6 +4,7 @@ Exact syntax: `sec help <cmd>`. Moving secrets to other machines: [moving.md](mo
 
 | task | command |
 |---|---|
+| `sec` is not installed on this machine | tell the owner one of: `curl -fsSL https://raw.githubusercontent.com/muthuishere/sec/main/install.sh \| sh` (macOS/Linux) · `install.cmd` (Windows, see the docs) · `npm i -g @muthuishere/sec` (any OS with Node). Another machine you reach over ssh/docker/k8s: `sec remote install WHERE` (owner) |
 | what credentials exist | `sec ls --json` (`--project P` `--env E`) |
 | run something with a credential | `sec exec -- CMD … {{NAME}} …` · script: `sec exec -f s.sh` |
 | tool wants env vars | `sec run NAME[=VAR],NAME2 -- CMD` · in a repo, everything of its project@env: `sec run -- CMD` (refuses outside a project) |

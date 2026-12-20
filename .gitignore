@@ -3,3 +3,8 @@ bin/
 *.pem
 .env*
 !.env.example
+# npm package: filled in by the release workflow
+npm/native/
+npm/checksums.json
+npm/LICENSE
+npm/*.tgz

@@ -71,8 +71,9 @@
     <h2 id="install">Install and first vault</h2>
     <ol>
       <li>Install. On macOS or Linux:
-<pre class="block">curl -fsSL https://raw.githubusercontent.com/muthuishere/sec/main/install.sh | sh</pre>
-      It puts <code>sec</code> in <code>~/.local/bin</code> (or <code>$SEC_BIN_DIR</code>), adds that folder to your shell's rc file if it is not on PATH, and runs <code>sec skill install</code>. Open a new shell afterwards. On Windows see <a href="#windows">Windows</a>. From source: <a href="docs.html#install-source">docs</a>.</li>
+<pre class="block">curl -fsSL https://raw.githubusercontent.com/muthuishere/sec/main/install.sh | sh
+npm i -g @muthuishere/sec        # or with Node, on any OS (details: <a href="docs.html#install-npm">npm</a>)</pre>
+      The script puts <code>sec</code> in <code>~/.local/bin</code> (or <code>$SEC_BIN_DIR</code>), adds that folder to your shell's rc file if it is not on PATH, and runs <code>sec skill install</code>. Open a new shell afterwards. On Windows see <a href="#windows">Windows</a>. From source: <a href="docs.html#install-source">docs</a>.</li>
       <li>Create the key and an empty vault:
 <pre class="block">sec init
 sec init --backend file          # servers, containers, CI</pre></li>

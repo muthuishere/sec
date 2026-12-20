@@ -1,0 +1,37 @@
+{
+  "name": "@muthuishere/sec",
+  "version": "0.0.0-dev",
+  "description": "sec — one vault for you, your team and your agents. Agents use secrets by {{NAME}} and never see a value.",
+  "keywords": ["secrets", "vault", "dotenv", "age", "agents", "cli", "redaction", "credentials"],
+  "homepage": "https://muthuishere.github.io/sec/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/muthuishere/sec.git"
+  },
+  "bugs": {
+    "url": "https://github.com/muthuishere/sec/issues"
+  },
+  "license": "MIT",
+  "author": "Muthukumaran Navaneethakrishnan",
+  "bin": {
+    "sec": "bin/sec.js"
+  },
+  "scripts": {
+    "postinstall": "node lib/postinstall.js"
+  },
+  "files": [
+    "bin/",
+    "lib/",
+    "checksums.json",
+    "README.md"
+  ],
+  "os": ["darwin", "linux", "win32"],
+  "cpu": ["x64", "arm64"],
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}
