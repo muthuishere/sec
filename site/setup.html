@@ -141,7 +141,17 @@ sec load prod .env.prod          # another env, another file</pre>
     <!-- 4 -->
     <h2 id="local">Run your app locally</h2>
     <ol>
-      <li>Env vars for one command. <code>NAME=VAR</code> renames on the way in.
+      <li>The simplest: inside the repo, give the app everything its project and environment hold.
+        Nothing is written to disk and output is scrubbed. Outside a project it refuses, so it never
+        hands over your whole vault.
+<pre class="block">sec run -- npm start                 # every secret of this project@env, as env vars
+sec use staging &amp;&amp; sec run -- npm start   # another environment</pre></li>
+      <li>An app that reads files (certs, a service-account JSON, <code>/run/secrets</code>-style): add
+        <code>--files</code>. Each secret is also <code>$SEC_FILES/NAME</code>, a folder secret is a folder, and the
+        folder is removed when the app exits, Ctrl-C included. It is in RAM on Linux and in your temp
+        folder on macOS and Windows.
+<pre class="block">sec run --files -- ./server          # the app reads $SEC_FILES/TLS, $SEC_FILES/CERTS/ca.pem</pre></li>
+      <li>Just some secrets, or under another env var name (<code>NAME=VAR</code>):
 <pre class="block">sec run OPENAI_API_KEY -- python app.py
 sec run DB_PW=PGPASSWORD -- psql -h db -U app</pre></li>
       <li>A credential inside an argument or body, or a whole script:

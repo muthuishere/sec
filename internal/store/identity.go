@@ -52,7 +52,25 @@ func (s *Store) markerPath() string { return filepath.Join(s.Home, "identity.jso
 
 // keyringAccount scopes the entry to this vault, so two SEC_HOMEs (real and
 // a test one) never fight over the same keychain item.
-func (s *Store) keyringAccount() string { return s.Home }
+//
+// The account is the vault's public key ("pk:age1…"), not its folder, so a
+// vault that is moved or renamed still finds its key. Vaults from before
+// v0.10 stored it under the folder path; that entry is still read (and
+// copied to the new name), and never deleted by a load.
+func (s *Store) keyringAccount() string {
+	if s.identity != nil {
+		return keyringAccountFor(s.identity.Recipient().String())
+	}
+	if m, err := s.readMarker(); err == nil && m.PublicKey != "" {
+		return keyringAccountFor(m.PublicKey)
+	}
+	return s.legacyKeyringAccount()
+}
+
+func keyringAccountFor(publicKey string) string { return "pk:" + publicKey }
+
+// legacyKeyringAccount is where vaults before v0.10 kept the key.
+func (s *Store) legacyKeyringAccount() string { return s.Home }
 
 func (s *Store) readMarker() (*identityMarker, error) {
 	b, err := os.ReadFile(s.markerPath())
@@ -155,11 +173,12 @@ func parseIdentity(raw string) (*age.X25519Identity, error) {
 func (s *Store) saveIdentity(b Backend, id *age.X25519Identity) error {
 	switch b {
 	case BackendKeyring:
-		if err := keyring.Set(keyringService, s.keyringAccount(), id.String()); err != nil {
+		account := keyringAccountFor(id.Recipient().String())
+		if err := keyring.Set(keyringService, account, id.String()); err != nil {
 			return fmt.Errorf("keyring: %w", err)
 		}
 		// read back before anyone relies on it
-		got, err := keyringGet(s.keyringAccount())
+		got, err := keyringGet(account)
 		if err != nil || got != id.String() {
 			return fmt.Errorf("keyring write could not be verified — not switching backend")
 		}
@@ -221,13 +240,8 @@ func (s *Store) loadIdentity() (*age.X25519Identity, Backend, error) {
 	m, merr := s.readMarker()
 	wantsKeyring := merr == nil && m.Backend == BackendKeyring
 	if wantsKeyring {
-		raw, err := keyringGet(s.keyringAccount())
-		if err == nil {
-			id, perr := parseIdentity(raw)
-			if perr == nil {
-				return id, BackendKeyring, nil
-			}
-			tried = append(tried, "keyring: "+perr.Error())
+		if id, err := s.loadKeyring(m.PublicKey); err == nil {
+			return id, BackendKeyring, nil
 		} else {
 			tried = append(tried, "keyring: "+err.Error())
 		}
@@ -265,6 +279,47 @@ func (s *Store) loadIdentity() (*age.X25519Identity, Backend, error) {
 			"  or per-process:  export SEC_IDENTITY=\"$(cat key.txt)\"", why)
 	}
 	return nil, BackendFile, errors.New(msg)
+}
+
+// loadKeyring reads the key from the entry named after the public key, then
+// from the pre-v0.10 entry named after the folder. A key found under the old
+// name is copied to the new one (best effort; the old entry stays), so the
+// vault keeps opening after it is moved. A key that does not match the
+// marker's public key is refused.
+func (s *Store) loadKeyring(publicKey string) (*age.X25519Identity, error) {
+	check := func(raw string) (*age.X25519Identity, error) {
+		id, err := parseIdentity(raw)
+		if err != nil {
+			return nil, err
+		}
+		if publicKey != "" && id.Recipient().String() != publicKey {
+			return nil, fmt.Errorf("the key in the credential store is for %s, not this vault (%s)", id.Recipient(), publicKey)
+		}
+		return id, nil
+	}
+	var firstErr error
+	if publicKey != "" {
+		raw, err := keyringGet(keyringAccountFor(publicKey))
+		if err == nil {
+			return check(raw)
+		}
+		firstErr = err
+	}
+	raw, err := keyringGet(s.legacyKeyringAccount())
+	if err != nil {
+		if firstErr != nil {
+			return nil, firstErr
+		}
+		return nil, err
+	}
+	id, err := check(raw)
+	if err != nil {
+		return nil, err
+	}
+	if publicKey != "" {
+		keyring.Set(keyringService, keyringAccountFor(publicKey), id.String()) // migrate; failure is fine, the old entry still works
+	}
+	return id, nil
 }
 
 // IdentityInfo is what `sec identity` reports — never the key itself.
@@ -330,8 +385,14 @@ func (s *Store) MoveIdentity(to Backend) error {
 	}
 	switch s.backend {
 	case BackendKeyring:
-		if err := keyring.Delete(keyringService, s.keyringAccount()); err != nil {
-			return fmt.Errorf("saved to %s but could not clear the keyring entry: %w", to, err)
+		// Clear both names: the entry named after the key, and the pre-v0.10
+		// one named after this folder. Another copy of this vault folder (same
+		// key) on this machine loses its keyring key too: copy identity.txt there.
+		errNew := keyring.Delete(keyringService, s.keyringAccount())
+		errOld := keyring.Delete(keyringService, s.legacyKeyringAccount())
+		gone := func(err error) bool { return err == nil || errors.Is(err, keyring.ErrNotFound) }
+		if !gone(errNew) || !gone(errOld) {
+			return fmt.Errorf("saved to %s but could not clear the keyring entry: %v %v", to, errNew, errOld)
 		}
 	case BackendFile:
 		os.Chmod(s.identityPath(), 0o600)

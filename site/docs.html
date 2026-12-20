@@ -140,6 +140,7 @@ sec init</pre>
 sec set OPENAI_API_KEY                     # masked prompt
 sec import .env                            # or bring a whole .env in
 sec run OPENAI_API_KEY -- python app.py    # as an env var, output scrubbed
+sec run -- npm start                       # in a repo: every secret of its project@env
 sec exec -- curl -H 'Authorization: Bearer {{GH_TOKEN}}' https://api.github.com/user
 sec ok                                     # anything missing / stale?</pre>
 
@@ -251,10 +252,25 @@ sec exec -- psql postgres://app:{{reqsume@production:POSTGRES_PASSWORD}}@db/app<
 
     <h3 id="run">sec run</h3>
     <p>Run a command with secrets injected as environment variables; output scrubbed.</p>
-<pre class="block">sec run NAME[,NAME2][=ENVVAR] -- CMD ARGS
+<pre class="block">sec run [--files] -- CMD ARGS                         # every secret of this repo's project@env
+sec run [--files] NAME[,NAME2][=ENVVAR] -- CMD ARGS   # just these
 
+sec run -- npm start                 # the whole project@env, as env vars
+sec run --files -- ./server          # also as files in $SEC_FILES, removed on exit
 sec run OPENAI_API_KEY -- python app.py
 sec run DB_PW=PGPASSWORD -- psql -h db -U app</pre>
+    <ul>
+      <li><b>No names</b> means the current project (from <code>.sec.toml</code>, <code>sec use</code> or
+        <code>--project</code>/<code>--env</code>): project values, then project@env on top, then the hub's
+        team copy on top, the same set <code>sec load</code> writes. Never the global vault: outside a
+        project it refuses. Files and folders are left out of env vars; sec names them.</li>
+      <li><b><code>--files</code></b> also writes each secret as <code>$SEC_FILES/NAME</code> (a folder secret as a
+        folder), the layout Docker secrets, Kubernetes volumes and systemd credentials use. The folder is
+        private to you: in RAM (<code>/dev/shm</code>) on Linux, in your temp folder on macOS and Windows.
+        It is removed when the command exits, also on Ctrl-C or a stop signal; a folder left by a killed
+        sec is swept on the next run.</li>
+      <li>Nothing is written into the repo, and the app's output is scrubbed of every value it was given.</li>
+    </ul>
 
     <h3 id="render">sec render</h3>
     <p>Fill a template file with secrets → a 0600 output file; the placement is recorded, so
@@ -710,8 +726,10 @@ v.Delete("API_KEY")</pre>
       <li><b>Where the key lives.</b> By default the OS keyring on macOS and Windows, and a file in the
         vault folder (<code>identity.txt</code>, 0400) elsewhere. <code>vault.Create(dir, vault.WithBackend(vault.File))</code>
         keeps it in the folder everywhere: copy the folder and the vault moves with it.
-        A keyring key is filed under the folder's full path, so a keyring vault that is moved or renamed
-        no longer opens; use the file backend for a vault that travels.
+        A keyring key is filed under the vault's public key, so a keyring vault still opens after it is
+        moved or renamed on the same machine; to another machine, copy it with the file backend or
+        <code>sec identity export</code>. (Before v0.10 the entry was named after the folder; such vaults
+        still open, and get the new entry on first use.)
         <code>vault.WithIdentity(key)</code> opens a vault with a key you hold yourself, e.g. from a
         server's secret store.</li>
       <li><b>Close.</b> After <code>v.Close()</code> every call returns <code>vault.ErrClosed</code>.</li>

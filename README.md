@@ -14,6 +14,8 @@ remote). Everything else is a copy of it or a use of it:
 sec init                                                   # age keypair → ~/.config/sec
 printf '%s' "$VALUE" | sec set STRIPE_KEY --source https://dashboard.stripe.com/apikeys
 sec exec -- curl -H "Authorization: Bearer {{STRIPE_KEY}}" https://api.stripe.com/v1/balance
+sec run -- npm start                                       # in a repo: every secret of its project@env, nothing on disk
+sec run --files -- ./server                                # …also as $SEC_FILES/NAME files, removed on exit
 sec env list                                               # environment → file → key count
 sec gen --save APP_DB_PW --env production=DB_PASSWORD      # an environment NAME, not a guessed .env
 sec push APP_DB_PW gh://muthuishere/app:production       # a GitHub Actions secret
@@ -154,8 +156,8 @@ run next — and a wrong usage prints the closest correct command.
   clean := vault.Redact(out, map[string]string{"API_KEY": key})
   ```
 
-  The key goes to the OS keyring on macOS/Windows by default, filed under the folder's full path,
-  so a moved keyring vault no longer opens. `WithBackend(vault.File)` keeps the key in the vault
+  The key goes to the OS keyring on macOS/Windows by default, filed under the vault's public key,
+  so a keyring vault still opens after a move or rename on the same machine. `WithBackend(vault.File)` keeps the key in the vault
   folder instead (copy the folder, the vault moves);
   `WithIdentity(key)` opens with a key you hold; `WithCaller(name)` / `OpenAs(name)` labels the
   audit log, where every read, write, delete, export and import is recorded. Unlike `sec export`, library

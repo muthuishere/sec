@@ -27,6 +27,8 @@ back with every value (and its base64/hex/url forms) replaced by `[REDACTED:NAME
 sec ls --json                                                    # names, never values
 sec exec -- curl -sS https://api.x.com -H "Authorization: Bearer {{STRIPE_KEY}}"
 sec run STRIPE_KEY,DB_URL=DATABASE_URL -- go test ./...          # as env vars
+sec run -- npm test                                              # in a repo: the whole project@env
+sec run --files -- ./server                                      # also $SEC_FILES/NAME files, removed on exit
 ```
 
 ## Hard rules

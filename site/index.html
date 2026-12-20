@@ -114,6 +114,9 @@ sent <span class="red">[REDACTED:GH_TOKEN]</span>
 
 <span class="cm"># already have a .env? bring every KEY=value in at once</span>
 <span class="p">$</span> <span class="c">sec import .env</span>
+
+<span class="cm"># then run the app with all of them: nothing on disk, output scrubbed</span>
+<span class="p">$</span> <span class="c">sec run -- npm start</span>
 </pre>
     </div>
     <p class="cap"><b>Now ask your agent.</b> "List my GitHub repos." "Run the integration tests against
@@ -414,7 +417,7 @@ activity in the last 30 days (3):
     <div class="verbs">
       <div class="verb"><b>sec set</b><span>Store a value from stdin — <em>masked prompt on a TTY, never argv</em>.</span></div>
       <div class="verb"><b>sec exec</b><span>Run a command or script with <em>{{NAME}} placeholders filled</em>; output scrubbed.</span></div>
-      <div class="verb"><b>sec run</b><span>Run a command with <em>NAME injected as an env var</em>; output scrubbed.</span></div>
+      <div class="verb"><b>sec run</b><span>Run a command with <em>secrets as env vars</em>: named, or the whole project with <code>sec run -- app</code>; <code>--files</code> for apps that read files. Output scrubbed.</span></div>
       <div class="verb"><b>sec gen</b><span>Mint a password or token <em>straight into the vault and a .env</em> — never displayed.</span></div>
       <div class="verb"><b>sec where</b><span><em>Every placement and recent use</em> of a secret. The compromise-day question.</span></div>
       <div class="verb"><b>sec push</b><span>Put values, files or folders <em>where a program reads them</em> — .env, volume, ssh://, docker:// — and remember it.</span></div>

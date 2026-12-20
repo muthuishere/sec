@@ -7,8 +7,11 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/muthuishere/sec/internal/redact"
 	"github.com/muthuishere/sec/internal/tmpl"
@@ -93,9 +96,12 @@ func Run(argv []string, extraEnv map[string]string, values map[string]string) (i
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = out
 	cmd.Stderr = errw
-	err := cmd.Run()
+	err := runWaiting(cmd)
 	out.Flush()
 	errw.Flush()
+	if errors.Is(err, errStopped) {
+		return 143, nil // 128 + SIGTERM, as a shell reports it
+	}
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {
 		return ee.ExitCode(), nil
@@ -131,4 +137,53 @@ func RunScript(path string, args []string, values map[string]string) (int, error
 		argv = []string{"sh", tmp}
 	}
 	return Run(append(argv, args...), nil, values)
+}
+
+// errStopped: sec was told to stop, the child exited, but something it
+// started still holds the output pipe. sec stops waiting for that.
+var errStopped = errors.New("stopped")
+
+// runWaiting runs cmd and keeps sec alive until it exits, so the caller's
+// cleanup (a --files folder, scrubbed output) always runs. Ctrl-C reaches the
+// child from the terminal already, so sec only swallows it; a SIGTERM or
+// SIGHUP sent to sec alone is passed on (killed outright on Windows, which
+// has no way to send one). After that, once the child is gone sec waits at
+// most a second for anything it left holding the output pipe.
+func runWaiting(cmd *exec.Cmd) error {
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	sigs := make(chan os.Signal, 4)
+	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer signal.Stop(sigs)
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	var tick <-chan time.Time
+	goneSince := time.Time{}
+	for {
+		select {
+		case err := <-done:
+			return err
+		case sig := <-sigs:
+			if sig == os.Interrupt {
+				continue
+			}
+			if err := cmd.Process.Signal(sig); err != nil {
+				cmd.Process.Kill()
+			}
+			if tick == nil {
+				t := time.NewTicker(100 * time.Millisecond)
+				defer t.Stop()
+				tick = t.C
+			}
+		case <-tick:
+			if ProcessAlive(cmd.Process.Pid) {
+				goneSince = time.Time{}
+			} else if goneSince.IsZero() {
+				goneSince = time.Now()
+			} else if time.Since(goneSince) > time.Second {
+				return errStopped
+			}
+		}
+	}
 }

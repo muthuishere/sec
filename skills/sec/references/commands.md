@@ -6,7 +6,8 @@ Exact syntax: `sec help <cmd>`. Moving secrets to other machines: [moving.md](mo
 |---|---|
 | what credentials exist | `sec ls --json` (`--project P` `--env E`) |
 | run something with a credential | `sec exec -- CMD … {{NAME}} …` · script: `sec exec -f s.sh` |
-| tool wants env vars | `sec run NAME[=VAR],NAME2 -- CMD` |
+| tool wants env vars | `sec run NAME[=VAR],NAME2 -- CMD` · in a repo, everything of its project@env: `sec run -- CMD` (refuses outside a project) |
+| app reads secrets from files | `sec run --files [NAMES] -- CMD` → `$SEC_FILES/NAME`, removed on exit |
 | config file needs secrets | `sec render TEMPLATE --out FILE` (0600, recorded) |
 | file already holds real values / safe to commit? | `sec seal FILE` · `sec seal FILE --check` (exit 1 = found) |
 | new password / token | `sec gen --save NAME [--env production=VAR] [--hex --len 32]` |
