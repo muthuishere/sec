@@ -74,8 +74,10 @@ func TestExportImportOtherFormats(t *testing.T) {
 
 	// Bitwarden password-protected: never without a password, wrong one fails
 	locked := filepath.Join(work, "bw-locked.json")
-	if out, err := run(alice, nil, "export", "--password", "--format", "bitwarden", "--out", locked); err == nil {
-		t.Fatalf("bitwarden --password with no password must fail:\n%s", out)
+	for _, bad := range [][]string{nil, {"SEC_PASSWORD=short"}, {"SEC_PASSWORD=        "}} {
+		if out, err := run(alice, bad, "export", "--password", "--format", "bitwarden", "--out", locked); err == nil {
+			t.Fatalf("bitwarden --password with %v must fail:\n%s", bad, out)
+		}
 	}
 	if _, err := os.Stat(locked); err == nil {
 		t.Fatal("a refused export wrote a file")

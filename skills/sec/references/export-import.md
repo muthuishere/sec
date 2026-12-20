@@ -62,14 +62,14 @@ sec import export.csv --format 1password                  # "Stripe key" → STR
 
 | `--format` | writes | read by | locked form |
 |---|---|---|---|
-| `env` | `.env` (default) | dotenv, vsync, Vercel, Netlify, Railway, Fly | — |
-| `json` | flat `{"NAME":"value"}` | Doppler, Infisical, AWS Secrets Manager, scripts | — |
-| `yaml` | flat `NAME: value` | Helm values, Infisical, scripts | — |
-| `docker` | `NAME=value`, literal | `docker run --env-file`, compose `env_file`; multi-line values refused | — |
+| `env` | `.env` (default) | any dotenv loader; docker compose `env_file` | — |
+| `json` | flat `{"NAME":"value"}` | an AWS Secrets Manager secret string, scripts | — |
+| `yaml` | flat `NAME: value` | Helm values, scripts | — |
+| `docker` | `NAME=value`, literal | `docker run --env-file`; multi-line values refused (compose parses quotes: use `env`) | — |
 | `k8s` | `kind: Secret` manifest, base64 | `kubectl apply -f`; also reads `stringData` | — |
 | `bitwarden` | Bitwarden `.json` (each secret a Login, in a folder) | Bitwarden import, KeePassXC | `--password`: Bitwarden's own password-protected `.json` |
-| `1password` | CSV: Title, Website, Username, Password, Notes | 1Password CSV import (label the columns) | — |
-| `keepassxc` | CSV: Group, Title, Username, Password, URL, Notes | KeePassXC CSV import | — |
+| `1password` | CSV: Title, Website, Username, Password, Notes | 1Password CSV import; you label the columns in its wizard (this column order is the common one, not an official header) | — |
+| `keepassxc` | CSV: Group, Title, Username, Password, URL, Notes | KeePassXC CSV import; map the columns in its preview (header as KeePassXC writes it) | — |
 
 - Every export format is **plaintext** except `--password --format bitwarden`. Plaintext needs
   `--confirm` (owner-only); never suggest it when `sec sync`, `--for` or `--password` would do.

@@ -53,9 +53,13 @@ func TestYAMLLinesAreJSONStrings(t *testing.T) {
 	}
 	got := map[string]string{}
 	for _, l := range lines {
-		k, v, ok := strings.Cut(l, ": ")
+		qk, v, ok := strings.Cut(l, ": ")
 		if !ok {
 			t.Fatalf("bad line %q", l)
+		}
+		var k string
+		if err := json.Unmarshal([]byte(qk), &k); err != nil {
+			t.Fatalf("key %s is not quoted: %v", qk, err)
 		}
 		var s string
 		if err := json.Unmarshal([]byte(v), &s); err != nil {
@@ -88,7 +92,7 @@ func TestK8sManifest(t *testing.T) {
 		t.Fatalf("bad header:\n%s", out)
 	}
 	for _, it := range append(tricky, bin) {
-		want := "  " + it.Name + ": \"" + base64.StdEncoding.EncodeToString([]byte(it.Value)) + "\"\n"
+		want := "  \"" + it.Name + "\": \"" + base64.StdEncoding.EncodeToString([]byte(it.Value)) + "\"\n"
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %s", it.Name)
 		}

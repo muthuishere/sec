@@ -176,6 +176,15 @@ func bitwardenLock(plain []byte, password string, iterations int) ([]byte, error
 
 // bwKey derives the 64-byte enc||mac key for a password-protected export.
 func bwKey(password, salt string, kdfType, iterations, memoryMiB, parallelism int) ([]byte, error) {
+	master, err := bwMaster(password, salt, kdfType, iterations, memoryMiB, parallelism)
+	if err != nil {
+		return nil, err
+	}
+	return bwStretch(master)
+}
+
+// bwMaster is the 32-byte KDF output (Bitwarden's KdfDerivedKeyMaterial).
+func bwMaster(password, salt string, kdfType, iterations, memoryMiB, parallelism int) ([]byte, error) {
 	var master []byte
 	switch kdfType {
 	case 0:
@@ -196,6 +205,11 @@ func bwKey(password, salt string, kdfType, iterations, memoryMiB, parallelism in
 	default:
 		return nil, fmt.Errorf("unsupported kdfType %d", kdfType)
 	}
+	return master, nil
+}
+
+// bwStretch splits a 32-byte key into enc||mac (Bitwarden's stretch_key).
+func bwStretch(master []byte) ([]byte, error) {
 	enc, err := hkdf.Expand(sha256.New, master, "enc", 32)
 	if err != nil {
 		return nil, err

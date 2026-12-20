@@ -1,6 +1,5 @@
 // Package exportfmt reads and writes secrets in other tools' file formats:
-// a flat JSON or YAML map (Doppler, Infisical, AWS Secrets Manager, any
-// script), a docker --env-file, a Kubernetes Secret manifest, and the CSV /
+// a flat JSON or YAML map (any script), a docker --env-file, a Kubernetes Secret manifest, and the CSV /
 // JSON importers of password managers (Bitwarden, 1Password, KeePassXC).
 //
 // Every format here except Bitwarden's password-protected JSON is plaintext.
@@ -37,14 +36,14 @@ type Format struct {
 }
 
 var formats = []Format{
-	{Name: "env", For: ".env file (dotenv, vsync, Vercel, Netlify, Railway, Fly)"},
-	{Name: "json", For: `flat {"NAME":"value"} (Doppler, Infisical, AWS Secrets Manager, scripts)`, encode: encodeJSON, decode: decodeJSON},
-	{Name: "yaml", For: "flat NAME: value map (Infisical, Helm values, scripts)", encode: encodeYAML, decode: decodeYAML},
-	{Name: "docker", For: "docker run --env-file / compose env_file (no quotes, one line per value)", encode: encodeDocker, decode: decodeDocker},
+	{Name: "env", For: ".env file (any dotenv loader, docker compose env_file)"},
+	{Name: "json", For: `flat {"NAME":"value"} (an AWS Secrets Manager secret string, scripts)`, encode: encodeJSON, decode: decodeJSON},
+	{Name: "yaml", For: "flat NAME: value map (Helm values, scripts)", encode: encodeYAML, decode: decodeYAML},
+	{Name: "docker", For: "docker run --env-file (literal, one line per value; compose env_file parses quotes, use env there)", encode: encodeDocker, decode: decodeDocker},
 	{Name: "k8s", For: "Kubernetes Secret manifest (kubectl apply -f)", Binary: true, encode: encodeK8s, decode: decodeK8s},
 	{Name: "bitwarden", For: "Bitwarden import (.json); with --password: Bitwarden's password-protected .json", encode: encodeBitwarden, decode: decodeBitwarden, Password: true, Titles: true},
-	{Name: "1password", For: "1Password CSV import", encode: encode1Password, decode: decodeCSV, Titles: true},
-	{Name: "keepassxc", For: "KeePassXC CSV import", encode: encodeKeePassXC, decode: decodeCSV, Titles: true},
+	{Name: "1password", For: "1Password CSV import (label the columns in its wizard)", encode: encode1Password, decode: decodeCSV, Titles: true},
+	{Name: "keepassxc", For: "KeePassXC CSV import (map the columns in its preview)", encode: encodeKeePassXC, decode: decodeCSV, Titles: true},
 }
 
 // All lists the formats, for help text.
@@ -117,7 +116,7 @@ func encodeYAML(items []Item, _ string) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		fmt.Fprintf(&b, "%s: %s\n", it.Name, v)
+		fmt.Fprintf(&b, "%q: %s\n", it.Name, v) // quoted key: NO / ON / NULL stay strings in YAML 1.1
 	}
 	return b.Bytes(), nil
 }
@@ -165,7 +164,7 @@ func encodeK8s(items []Item, label string) ([]byte, error) {
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "apiVersion: v1\nkind: Secret\nmetadata:\n  name: %s\ntype: Opaque\ndata:\n", K8sName(label))
 	for _, it := range items {
-		fmt.Fprintf(&b, "  %s: %q\n", it.Name, base64.StdEncoding.EncodeToString([]byte(it.Value))) // quoted: "" not null
+		fmt.Fprintf(&b, "  %q: %q\n", it.Name, base64.StdEncoding.EncodeToString([]byte(it.Value))) // quoted: "" not null
 	}
 	return b.Bytes(), nil
 }

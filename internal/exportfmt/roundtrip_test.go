@@ -36,6 +36,41 @@ func TestBitwardenCipherMatchesSDKVector(t *testing.T) {
 	}
 }
 
+// Bitwarden's own KDF and stretch vectors, from bitwarden/sdk-internal
+// crates/bitwarden-crypto/src/keys/kdf.rs (test_master_key_derive_pbkdf2,
+// test_master_key_derive_argon2) and keys/utils.rs (test_stretch_kdf_key).
+func TestBitwardenKeyDerivationMatchesSDKVectors(t *testing.T) {
+	master, err := bwMaster("67t9b5g67$%Dh89n", "test_key", 0, 10000, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantMaster := []byte{31, 79, 104, 226, 150, 71, 177, 90, 194, 80, 172, 209, 17, 129, 132, 81, 138, 167,
+		69, 167, 254, 149, 2, 27, 39, 197, 64, 42, 22, 195, 86, 75}
+	if !bytes.Equal(master, wantMaster) {
+		t.Fatalf("PBKDF2 key differs from Bitwarden's vector")
+	}
+	key, err := bwStretch(master)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantEnc := []byte{111, 31, 178, 45, 238, 152, 37, 114, 143, 215, 124, 83, 135, 173, 195, 23, 142,
+		134, 120, 249, 61, 132, 163, 182, 113, 197, 189, 204, 188, 21, 237, 96}
+	wantMac := []byte{221, 127, 206, 234, 101, 27, 202, 38, 86, 52, 34, 28, 78, 28, 185, 16, 48, 61, 127,
+		166, 209, 247, 194, 87, 232, 26, 48, 85, 193, 249, 179, 155}
+	if !bytes.Equal(key[:32], wantEnc) || !bytes.Equal(key[32:], wantMac) {
+		t.Fatalf("stretched enc/mac keys differ from Bitwarden's vector")
+	}
+	argon, err := bwMaster("67t9b5g67$%Dh89n", "test_key", 1, 4, 32, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantArgon := []byte{207, 240, 225, 177, 162, 19, 163, 76, 98, 106, 179, 175, 224, 9, 17, 240, 20, 147,
+		237, 47, 246, 150, 141, 184, 62, 225, 131, 242, 51, 53, 225, 242}
+	if !bytes.Equal(argon, wantArgon) {
+		t.Fatalf("Argon2id key differs from Bitwarden's vector")
+	}
+}
+
 func pw(s string) func() (string, error) { return func() (string, error) { return s, nil } }
 
 func TestRoundTripEveryFormat(t *testing.T) {
@@ -43,7 +78,7 @@ func TestRoundTripEveryFormat(t *testing.T) {
 		if f.encode == nil || f.decode == nil {
 			continue
 		}
-		items := tricky
+		items := append(append([]Item(nil), tricky...), Item{Name: "NO", Value: "yes"}, Item{Name: "ON", Value: "007"})
 		if f.Name == "docker" {
 			items = []Item{{Name: "A", Value: `x "y" = z # $HOME`}, {Name: "EMPTY", Value: ""}}
 		}
