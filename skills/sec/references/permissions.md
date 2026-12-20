@@ -11,6 +11,10 @@
 | `sec target ls`, `sec remote status` | `identity move/export/import/adopt`, `--allow-output-only` |
 | | `sec remote install/upgrade/uninstall` · `--purge` **never** (owner typing at a terminal only) |
 
+`sec run -- CMD` with no names is yours to run: it hands the program every secret of the current
+project@env (never the global vault; outside a project it refuses). Use it for the repo's own app
+and tests, not to feed a program you don't trust; name the secrets when only a few are needed.
+
 Owner = a TTY on stdin or `SEC_OWNER=1`. Never set `SEC_OWNER` yourself.
 
 `SEC_READONLY=1` (CI, e2e runs) means the vault can only be used: `ls run exec render seal keys

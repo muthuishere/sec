@@ -24,6 +24,8 @@ change it once:  sec set NAME --place   or   sec rotate NAME   → every OUT abo
 ```bash
 sec set DB_PW                      # masked prompt; a paste shows ****…xyz
 sec run DB_PW,API_KEY npm start    # process.env.DB_PW — nothing written to disk
+sec run -- npm start               # in a repo: every secret of its project@env
+sec run --files -- ./server        # also $SEC_FILES/NAME files, removed on exit
 ```
 
 ## 2. An app that reads a `.env`

@@ -9,7 +9,10 @@ description: >
   server / container / pod / another machine (→ sec sync), put certs / a key folder / a .env on
   a server or in a container or volume (→ sec push), which places use this key, a key leaked /
   rotate it, import the .env into the vault, GitHub Actions secrets, kamal deploy, which keys are missing, is everything in sync,
-  what happened to this secret, writing Go code that reads secrets (pkg/vault library).
+  what happened to this secret, writing Go code that reads secrets (pkg/vault library),
+  start / run / test the app with its secrets (→ sec run -- CMD), an app that reads certs or a
+  service-account JSON from files at runtime (→ sec run --files), move secrets in from or out to
+  Bitwarden, 1Password, KeePassXC, a Kubernetes Secret, a docker env-file, JSON or YAML (→ --format).
 ---
 
 # sec — the one vault
@@ -53,6 +56,7 @@ sec run --files -- ./server                                      # also $SEC_FIL
 | when | read |
 |---|---|
 | you need the command for a task (run, env vars, render, seal, gen, files, import, logs, rotate, TLS) | [references/commands.md](references/commands.md) |
+| run / start / test the app with its secrets: `sec run -- CMD` (whole project@env), `--files` for apps that read files | [references/commands.md](references/commands.md) · [references/scenarios.md](references/scenarios.md) §2 |
 | secrets must reach a server, container, pod, CI, or a machine with no connection | [references/moving.md](references/moving.md) |
 | GitHub Actions: push secrets with `gh://`, or pull from the hub with `SEC_HUB_KEY` in a workflow | [references/github.md](references/github.md) |
 | `kamal deploy`, `.kamal/secrets` | [references/kamal.md](references/kamal.md) |
