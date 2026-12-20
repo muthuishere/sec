@@ -64,7 +64,7 @@
       <div class="toc-group"><b><a href="#move">6 · Move</a></b>
         <a href="#move-table">which verb?</a> <a href="#sync">sync</a> <a href="#routes">routes &amp; + chains</a>
         <a href="#push">push</a> <a href="#target">target</a> <a href="#remote">remote</a>
-        <a href="#export">export</a> <a href="#export-all">send everything</a> <a href="#export-password">with a password</a> <a href="#id">id</a> <a href="#hub">hub</a></div>
+        <a href="#export">export</a> <a href="#export-all">send everything</a> <a href="#export-password">with a password</a> <a href="#export-formats">other formats</a> <a href="#id">id</a> <a href="#hub">hub</a></div>
       <div class="toc-group"><b><a href="#audit-rotate">7 · Audit &amp; rotate</a></b>
         <a href="#where">where</a> <a href="#logs">logs</a>
         <a href="#keys">keys</a> <a href="#ok">ok</a> <a href="#rotate">rotate</a></div>
@@ -493,6 +493,40 @@ them:  sec import all.sec                            # asks for the password</pr
         password; <code>--for</code> a key is stronger.</li>
       <li>No terminal (a script, CI, an agent): the password comes from <code>SEC_PASSWORD</code>. Keep it
         in sec and inject it: <code>sec run BUNDLE_PW=SEC_PASSWORD -- sec import all.sec</code>.</li>
+    </ul>
+
+    <h3 id="export-formats">Other tools' formats (in and out)</h3>
+    <p>To hand secrets to a tool that is not sec, or to move into sec from one, add <code>--format</code>.
+    Export writes <b>plaintext</b> in every format, so it needs <code>--confirm</code> (owner-only, file
+    0600, audited). Bitwarden is the exception: it has its own password lock, and
+    <code>--password --format bitwarden</code> writes it, with the same never-without-a-password rule.</p>
+<pre class="block">sec export --confirm --format k8s --out secret.yaml        # kubectl apply -f secret.yaml; delete it after
+sec export --password --format bitwarden --out bw.json     # Bitwarden → Import → Bitwarden (json), same password
+sec import bw.json --format bitwarden                      # a locked one asks for the password
+sec import export.csv --format 1password                   # "Stripe key" becomes STRIPE_KEY</pre>
+    <table class="docs-table">
+      <thead><tr><th><code>--format</code></th><th>What it writes</th><th>Who reads it</th><th>Locked form</th></tr></thead>
+      <tbody>
+        <tr><td><code>env</code></td><td><code>.env</code> (default)</td><td>dotenv, vsync, Vercel, Netlify, Railway, Fly</td><td>—</td></tr>
+        <tr><td><code>json</code></td><td>flat <code>{"NAME":"value"}</code></td><td>Doppler, Infisical, AWS Secrets Manager, scripts</td><td>—</td></tr>
+        <tr><td><code>yaml</code></td><td>flat <code>NAME: value</code></td><td>Helm values, Infisical, scripts</td><td>—</td></tr>
+        <tr><td><code>docker</code></td><td><code>NAME=value</code>, literal</td><td><code>docker run --env-file</code>, compose <code>env_file</code>; multi-line values refused</td><td>—</td></tr>
+        <tr><td><code>k8s</code></td><td><code>kind: Secret</code> manifest, base64</td><td><code>kubectl apply -f</code>; also reads <code>stringData</code></td><td>—</td></tr>
+        <tr><td><code>bitwarden</code></td><td>Bitwarden <code>.json</code> (each secret a Login, in a folder)</td><td>Bitwarden import, KeePassXC</td><td><code>--password</code>: Bitwarden's own password-protected <code>.json</code></td></tr>
+        <tr><td><code>1password</code></td><td>CSV: Title, Website, Username, Password, Notes</td><td>1Password CSV import (label the columns)</td><td>—</td></tr>
+        <tr><td><code>keepassxc</code></td><td>CSV: Group, Title, Username, Password, URL, Notes</td><td>KeePassXC CSV import</td><td>—</td></tr>
+      </tbody>
+    </table>
+    <ul>
+      <li><b>Import</b> reads the same formats. Password-manager titles become sec names
+        (<code>GitHub token</code> → <code>GITHUB_TOKEN</code>), and the value is the password field, else a
+        hidden field, else the notes. Two titles that map to one name stop the import before anything is stored.</li>
+      <li>A JSON or Kubernetes file passed without <code>--format</code> is refused rather than read as a
+        <code>.env</code>. Bitwarden's "account restricted" exports only open in that Bitwarden account, so
+        export again as password protected.</li>
+      <li>Folder secrets (binary) only fit <code>k8s</code>; the text formats refuse them rather than corrupt them.</li>
+      <li>The Bitwarden encryption is checked against Bitwarden's published test vector. The files have not
+        yet been imported into a live Bitwarden, 1Password or KeePassXC account.</li>
     </ul>
 
     <h3 id="export-key">Giving someone your vault key instead</h3>

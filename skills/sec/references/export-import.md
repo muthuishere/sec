@@ -49,6 +49,36 @@ sec import all.sec                       # them; asks for the password
 - Go: `v.ExportWithPassword(names, pw)` / `v.ImportWithPassword(bundle, pw)`
   ([library.md](library.md)); the files are interchangeable with the CLI's.
 
+## Other tools' formats (in and out)
+
+`--format F` on `sec export` and `sec import` speaks other tools' files.
+
+```bash
+sec export --confirm --format k8s --out secret.yaml       # owner; PLAINTEXT — kubectl apply, then delete
+sec export --password --format bitwarden --out bw.json    # Bitwarden's own password lock (never empty)
+sec import bw.json --format bitwarden                     # asks for the password if locked
+sec import export.csv --format 1password                  # "Stripe key" → STRIPE_KEY
+```
+
+| `--format` | writes | read by | locked form |
+|---|---|---|---|
+| `env` | `.env` (default) | dotenv, vsync, Vercel, Netlify, Railway, Fly | — |
+| `json` | flat `{"NAME":"value"}` | Doppler, Infisical, AWS Secrets Manager, scripts | — |
+| `yaml` | flat `NAME: value` | Helm values, Infisical, scripts | — |
+| `docker` | `NAME=value`, literal | `docker run --env-file`, compose `env_file`; multi-line values refused | — |
+| `k8s` | `kind: Secret` manifest, base64 | `kubectl apply -f`; also reads `stringData` | — |
+| `bitwarden` | Bitwarden `.json` (each secret a Login, in a folder) | Bitwarden import, KeePassXC | `--password`: Bitwarden's own password-protected `.json` |
+| `1password` | CSV: Title, Website, Username, Password, Notes | 1Password CSV import (label the columns) | — |
+| `keepassxc` | CSV: Group, Title, Username, Password, URL, Notes | KeePassXC CSV import | — |
+
+- Every export format is **plaintext** except `--password --format bitwarden`. Plaintext needs
+  `--confirm` (owner-only); never suggest it when `sec sync`, `--for` or `--password` would do.
+- Import: titles become names, the value is the password field, else a hidden field, else notes.
+  A name collision stops the import before anything is stored. Tell the user to delete a
+  plaintext source file after the import (sec prints this).
+- A JSON or k8s file without `--format` is refused, not read as a `.env`.
+- Folder (binary) secrets only fit `k8s`.
+
 ## Export to their key, not your vault key
 
 | situation | use |

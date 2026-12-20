@@ -30,6 +30,8 @@ sec sync DB_PW ssh://web+docker://api                      # ssh in, then into a
 sec sync DB_PW --from ssh://hetzner                        # …and back
 sec export --only DB_PW --for age1… --out x.sec            # another sec with no connection → sec import x.sec
 sec export --password --out all.sec                         # or locked with a password (never empty), no key swap
+sec export --password --format bitwarden --out bw.json     # other tools' formats: json yaml docker k8s bitwarden 1password keepassxc
+sec import export.csv --format 1password                   # …and back in from them
 sec remote status ssh://hetzner                            # sec there: version vs this one, vault y/n
 sec remote upgrade ssh://hetzner                           # bring it to this build; keeps sec.prev, rolls back on failure
                                                            # (install/upgrade/sync --install also put the agent skill there)

@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/muthuishere/sec/internal/envfile"
+	"github.com/muthuishere/sec/internal/exportfmt"
 	"github.com/muthuishere/sec/internal/gen"
 	"github.com/muthuishere/sec/internal/owner"
 	"github.com/muthuishere/sec/internal/store"
@@ -15,7 +16,7 @@ func init() {
 	register("gen", "generate a password/token straight into the vault and/or a .env — never shown", cmdGen)
 	register("env", "env list | env ls FILE — which dotenv files exist and their keys, without reading values", cmdEnv)
 	register("import", "import a .env (every KEY=value; file becomes a placement) or a sealed export from another sec", cmdImport)
-	register("export", "owner-only: seal secrets for another sec (--for KEY), lock them with a password (--password), or write a plaintext .env (--confirm)", cmdExport)
+	register("export", "owner-only: seal secrets for another sec (--for KEY), lock them with a password (--password), or write plaintext .env / another tool's format (--confirm [--format F])", cmdExport)
 }
 
 func cmdGen(args []string) error {
@@ -152,12 +153,16 @@ func cmdImport(args []string) error {
 	fs := flags("import")
 	noPlace := fs.Bool("no-place", false, "do not record the file as a placement")
 	only := fs.String("only", "", "comma-separated keys to import (default all)")
+	format := fs.String("format", "", "read another tool's export: "+formatNames()+" (bitwarden asks for the password if the file is locked)")
 	rest, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(rest) != 1 {
-		return fmt.Errorf("usage: sec import TARGET [--only A,B] [--no-place]\n  TARGET is a path, an environment name (production, dev, local), or - for a sealed export on stdin")
+		return fmt.Errorf("usage: sec import TARGET [--only A,B] [--no-place]\n       sec import FILE --format F [--only A,B]   another tool's export (%s)\n  TARGET is a path, an environment name (production, dev, local), or - for a sealed export on stdin", formatNames())
+	}
+	if *format != "" && *format != "env" {
+		return importFormat(rest[0], *format, splitList(*only))
 	}
 	// Any existing file is imported as given, whatever its name; otherwise
 	// the target is resolved as an environment name (production, dev, …).
@@ -183,6 +188,9 @@ func cmdImport(args []string) error {
 			return err
 		}
 		return importSealed(s, path, b)
+	}
+	if b, rerr := os.ReadFile(path); rerr == nil && looksLikeOtherFormat(b) != "" {
+		return fmt.Errorf("%s looks like %s, not a .env — add --format (%s)", path, looksLikeOtherFormat(b), formatNames())
 	}
 	if st, serr := os.Stat(path); serr != nil || st.IsDir() {
 		if path, _, how, err = resolveEnvSpecExisting(rest[0], ""); err != nil {
@@ -277,6 +285,7 @@ func cmdExport(args []string) error {
 	only := fs.String("only", "", "comma-separated names (default all)")
 	forKey := fs.String("for", "", "seal for another sec (its `sec id` key, or a saved name) instead of writing plaintext")
 	password := fs.Bool("password", false, "lock with a password you type (twice); whoever has it runs: sec import FILE")
+	format := fs.String("format", "", "write another tool's format: "+formatNames()+" (plaintext, needs --confirm; bitwarden also takes --password)")
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
@@ -287,7 +296,20 @@ func cmdExport(args []string) error {
 		}
 	}
 	if *out == "" || modes != 1 {
-		return fmt.Errorf("usage: sec export --out FILE --for KEY [--only A,B]    sealed for another sec (it runs: sec import FILE)\n       sec export --out FILE --password [--only A,B]  locked with a password (it runs: sec import FILE)\n       sec export --out FILE --confirm [--only A,B]   plaintext .env  (owner-only)\n  pick exactly one of --for, --password, --confirm")
+		return fmt.Errorf("usage: sec export --out FILE --for KEY [--only A,B]    sealed for another sec (it runs: sec import FILE)\n       sec export --out FILE --password [--only A,B]  locked with a password (it runs: sec import FILE)\n       sec export --out FILE --confirm [--only A,B]   plaintext .env  (owner-only)\n       sec export --out FILE --confirm --format F     plaintext in another tool's format (%s)\n       sec export --out FILE --password --format bitwarden   Bitwarden's password-protected .json\n  pick exactly one of --for, --password, --confirm", formatNames())
+	}
+	var fm exportfmt.Format
+	if *format != "" {
+		var ferr error
+		if fm, ferr = exportfmt.Lookup(*format); ferr != nil {
+			return ferr
+		}
+		switch {
+		case *forKey != "":
+			return fmt.Errorf("--for seals for another sec; it has no --format (use --confirm --format %s for a plaintext file)", fm.Name)
+		case *password && !fm.Password:
+			return fmt.Errorf("--format %s has no password-protected form; that tool imports plaintext only (use --confirm, or --password without --format for a sec bundle)", fm.Name)
+		}
 	}
 	if err := requireOwner("export"); err != nil {
 		return err
@@ -304,6 +326,9 @@ func cmdExport(args []string) error {
 	}
 	if *forKey != "" {
 		return exportSealed(s, names, *forKey, *out)
+	}
+	if *format != "" && fm.Name != "env" {
+		return exportFormat(s, names, fm, *password, *out)
 	}
 	if *password {
 		return exportPassword(s, names, *out)
