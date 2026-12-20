@@ -8,3 +8,4 @@ npm/native/
 npm/checksums.json
 npm/LICENSE
 npm/*.tgz
+!npm/bin/
