@@ -212,12 +212,12 @@ const moveGuide = `sec help move — getting secrets onto another machine
       sec push GH_TOKEN gh://owner/repo:prod         a GitHub Actions secret (via gh)
       sec push DB_PW gcp://my-project                GCP Secret Manager (via gcloud)
 
-  No connection at all (air gap, email, USB)  →  sec export --for (or --password) + sec import
+  No connection at all (air gap, email, USB)  →  sec export --for (or --password --offline) + sec import
       there:  sec id                                 → age1…
       here:   sec export --only DB_PW --for age1… --out x.sec
       there:  sec import x.sec
       or with a password, no key swap:
-      here:   sec export --password --out all.sec        (send the password on another channel; valid 15 minutes)
+      here:   sec export --password --out all.sec        (send the password on another channel; valid 15 minutes, both sides online)\n      here:   sec export --password --offline --out all.sec   (no internet there: the machines' own clocks; weaker)
       there:  sec import all.sec                     asks for the password
 
   Put sec itself there, or bring it to this version (no secrets move)  →  sec remote
