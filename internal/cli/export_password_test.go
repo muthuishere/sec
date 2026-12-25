@@ -1,11 +1,15 @@
 package cli
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"filippo.io/age"
+	"filippo.io/age/armor"
 )
 
 // End to end through the binary: sec export --password in one vault,
@@ -38,7 +42,7 @@ func TestExportImportWithPassword(t *testing.T) {
 
 	// never without a password
 	for _, bad := range [][]string{nil, {"SEC_PASSWORD=short"}, {"SEC_PASSWORD=        "}} {
-		if out, err := run(alice, "", bad, "export", "--password", "--out", file); err == nil {
+		if out, err := run(alice, "", bad, "export", "--password", "--offline", "--out", file); err == nil {
 			t.Fatalf("export with %v must fail:\n%s", bad, out)
 		}
 		if _, err := os.Stat(file); err == nil {
@@ -49,7 +53,13 @@ func TestExportImportWithPassword(t *testing.T) {
 		t.Fatalf("--password with --for must be refused:\n%s", out)
 	}
 
-	must(run(alice, "", pw, "export", "--password", "--out", file))
+	// --offline: the tests reach no network; the internet's time is covered in internal/store
+	if out, err := run(alice, "", pw, "export", "--for", "age1x", "--offline", "--out", file); err == nil || !strings.Contains(out, "--offline goes with") {
+		t.Fatalf("--offline without --password must be refused:\n%s", out)
+	}
+	if out := must(run(alice, "", pw, "export", "--password", "--offline", "--out", file)); !strings.Contains(out, "valid for 15 minutes") {
+		t.Fatalf("export must say how long the file is valid:\n%s", out)
+	}
 	b, _ := os.ReadFile(file)
 	if strings.Contains(string(b), "fake-value-123") || !isSealed(b) {
 		t.Fatal("the export must be armored ciphertext")
@@ -71,4 +81,26 @@ func TestExportImportWithPassword(t *testing.T) {
 	}
 	// and over stdin, as a pipe would
 	must(run(bob, string(b), pw, "import", "-"))
+
+	// a password export with no expiry, as sec wrote before they expired:
+	// refused, nothing stored
+	r, _ := age.NewScryptRecipient("correct horse")
+	r.SetWorkFactor(10)
+	var old bytes.Buffer
+	aw := armor.NewWriter(&old)
+	w, err := age.Encrypt(aw, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Write([]byte(`[{"name":"OLD_KEY","value":"ZmFrZQ=="}]`))
+	w.Close()
+	aw.Close()
+	legacy := filepath.Join(work, "old.sec")
+	os.WriteFile(legacy, old.Bytes(), 0o600)
+	if out, err := run(bob, "", pw, "import", legacy); err == nil || !strings.Contains(out, "no expiry") || !strings.Contains(out, "nothing imported") {
+		t.Fatalf("a password export with no expiry must be refused:\n%s", out)
+	}
+	if out := must(run(bob, "", nil, "ls")); strings.Contains(out, "OLD_KEY") {
+		t.Fatalf("a refused export was imported:\n%s", out)
+	}
 }

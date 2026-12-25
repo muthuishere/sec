@@ -69,7 +69,7 @@ func isSealed(b []byte) bool {
 
 // exportPassword writes names locked with a password: whoever has the
 // password, and only them, can import the file. No key exchange.
-func exportPassword(s *store.Store, names []string, out string) error {
+func exportPassword(s *store.Store, names []string, out string, offline bool) error {
 	pw, err := readBundlePassword(true)
 	if err != nil {
 		return err
@@ -78,15 +78,19 @@ func exportPassword(s *store.Store, names []string, out string) error {
 	if err != nil {
 		return err
 	}
-	locked, err := store.SealPassword(pw, items)
+	seal, mode, check := store.SealPassword, "online", "by the internet's time: the other machine needs a connection to import it"
+	if offline {
+		seal, mode, check = store.SealPasswordOffline, "offline", "by the other machine's own clock (--offline): no connection needed\n  weaker than the default: whoever has the file and the password can set that clock back and import it later"
+	}
+	locked, err := seal(pw, items)
 	if err != nil {
 		return err
 	}
 	if err := os.WriteFile(out, locked, 0o600); err != nil {
 		return err
 	}
-	s.Audit("export.password", owner.Agent(), names, map[string]string{"file": out})
-	fmt.Printf("✓ %d secret(s) locked with your password → %s\n  on the other machine: sec import %s   (asks for the password)\n  send the password on a different channel than the file\n", len(names), out, out)
+	s.Audit("export.password", owner.Agent(), names, map[string]string{"file": out, "time": mode})
+	fmt.Printf("✓ %d secret(s) locked with your password → %s\n  valid for %d minutes, %s\n  on the other machine: sec import %s   (asks for the password)\n  send the password on a different channel than the file\n", len(names), out, int(store.PasswordBundleTTL.Minutes()), check, out)
 	return nil
 }
 
@@ -161,6 +165,9 @@ func importSealed(s *store.Store, path string, b []byte) error {
 		items, err = s.Open(b)
 	}
 	if err != nil {
+		if errors.Is(err, store.ErrExpired) || errors.Is(err, store.ErrNoExpiry) || errors.Is(err, store.ErrNoNetTime) {
+			return fmt.Errorf("%s: %w — nothing imported", path, err)
+		}
 		return err
 	}
 	var names []string

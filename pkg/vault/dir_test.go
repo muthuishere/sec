@@ -256,7 +256,7 @@ func TestExportImportWithPassword(t *testing.T) {
 	a.Set("API_KEY", "fake-value-123")
 	a.Set("DB_PW", "fake-db-pw")
 
-	bundle, err := a.ExportWithPassword(nil, "correct horse")
+	bundle, err := a.ExportWithPasswordOffline(nil, "correct horse") // no network in tests
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,6 +289,9 @@ func TestPasswordExportNeverWithoutPassword(t *testing.T) {
 	for _, pw := range []string{"", "   ", "short"} {
 		if _, err := v.ExportWithPassword(nil, pw); err == nil {
 			t.Fatalf("ExportWithPassword(%q) must be refused", pw)
+		}
+		if _, err := v.ExportWithPasswordOffline(nil, pw); err == nil {
+			t.Fatalf("ExportWithPasswordOffline(%q) must be refused", pw)
 		}
 	}
 	key, _ := v.Export(nil, v.PublicKey())

@@ -60,7 +60,7 @@ var docs = map[string]helpDoc{
 		next:     "sec push NAME WHERE"},
 	"import": {group: "store",
 		syntax:   []string{"sec import FILE|ENV [--project P] [--env E] [--only A,B] [--no-place]", "sec import SEALED_FILE        # from sec export --for", "sec import -                  # sealed export on stdin (what sec sync runs)", "sec import FILE --format F    # another tool's export: json, yaml, docker, k8s, bitwarden, 1password, keepassxc"},
-		examples: []string{"sec import .env              # project from .sec.toml; none? writes one named after the repo", "sec import .env --project billing --env dev   # custom name and env (written to .sec.toml if missing)", "sec import .env.production --project reqsume --env production", "sec import production --only DB_PW,API_KEY", "sec import x.sec              # sealed export; a --password one asks for the password (or SEC_PASSWORD)", "sec import bitwarden.json --format bitwarden   # a password-protected one asks for the password", "sec import 1password.csv --format 1password    # titles become names: \"Stripe key\" → STRIPE_KEY"},
+		examples: []string{"sec import .env              # project from .sec.toml; none? writes one named after the repo", "sec import .env --project billing --env dev   # custom name and env (written to .sec.toml if missing)", "sec import .env.production --project reqsume --env production", "sec import production --only DB_PW,API_KEY", "sec import x.sec              # sealed export; a --password one asks for the password (or SEC_PASSWORD) and is refused 15 minutes after it was made (needs internet unless it was exported with --offline)", "sec import bitwarden.json --format bitwarden   # a password-protected one asks for the password", "sec import 1password.csv --format 1password    # titles become names: \"Stripe key\" → STRIPE_KEY"},
 		next:     "sec ls  ·  sec keys .env"},
 	"identity": {group: "setup",
 		syntax:   []string{"sec identity [show [--json]]", "sec identity move --to keyring|file", "sec identity export --out FILE --confirm", "sec identity import FILE [--backend keyring|file]", "sec identity adopt KEY_FILE"},
@@ -152,9 +152,9 @@ var docs = map[string]helpDoc{
 		examples: []string{"sec target add db ssh://deploy@db", "sec target add db-key age1…    # pins that key: agents may now sync"},
 		next:     "sec sync NAMES db"},
 	"export": {group: "move",
-		syntax:   []string{"sec export --out FILE --for KEY|TARGET [--only A,B]   sealed for one sec's key", "sec export --out FILE --password [--only A,B]        locked with a password (typed twice, or SEC_PASSWORD)", "sec export --out FILE --confirm [--only A,B]         plaintext .env", "sec export --out FILE --confirm --format F           plaintext, another tool's format: json, yaml, docker, k8s, bitwarden, 1password, keepassxc", "sec export --out FILE --password --format bitwarden  Bitwarden's own password-protected .json", "no --only = every secret"},
+		syntax:   []string{"sec export --out FILE --for KEY|TARGET [--only A,B]   sealed for one sec's key", "sec export --out FILE --password [--only A,B]        locked with a password (typed twice, or SEC_PASSWORD); sec import refuses it after 15 minutes", "sec export --out FILE --password --offline            same, for an import with no internet (the machines' own clocks)", "sec export --out FILE --confirm [--only A,B]         plaintext .env", "sec export --out FILE --confirm --format F           plaintext, another tool's format: json, yaml, docker, k8s, bitwarden, 1password, keepassxc", "sec export --out FILE --password --format bitwarden  Bitwarden's own password-protected .json", "no --only = every secret"},
 		examples: []string{"sec export --only DB_PW,API_KEY --for age1… --out x.sec", "sec export --password --out all.sec", "sec export --only DB_PW --out prod.env --confirm", "sec export --password --format bitwarden --out bw.json   # import it in Bitwarden with the same password", "sec export --confirm --format k8s --out secret.yaml       # kubectl apply -f secret.yaml, then delete it"},
-		owner:    "export is owner-only (and denied to Claude by Bash(sec export:*)). --password always needs a password (at least 8 characters, never empty). --confirm writes PLAINTEXT, in every --format. Only bitwarden has a password-protected form. Names go in --only, never as positionals.",
+		owner:    "export is owner-only (and denied to Claude by Bash(sec export:*)). --password always needs a password (at least 8 characters, never empty), and the file can be imported for 15 minutes only, by the internet's time on both sides; --offline counts on the machines' own clocks instead (a Bitwarden-format file does not expire). --confirm writes PLAINTEXT, in every --format. Only bitwarden has a password-protected form. Names go in --only, never as positionals.",
 		next:     "on the other machine: sec import x.sec (a --password file asks for the password; send it on another channel)  ·  with ssh/docker/k8s use sec sync instead"},
 	"id": {group: "move",
 		syntax:   []string{"sec id"},
@@ -217,7 +217,7 @@ const moveGuide = `sec help move — getting secrets onto another machine
       here:   sec export --only DB_PW --for age1… --out x.sec
       there:  sec import x.sec
       or with a password, no key swap:
-      here:   sec export --password --out all.sec        (send the password on another channel)
+      here:   sec export --password --out all.sec        (send the password on another channel; valid 15 minutes)
       there:  sec import all.sec                     asks for the password
 
   Put sec itself there, or bring it to this version (no secrets move)  →  sec remote
