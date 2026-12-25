@@ -334,7 +334,8 @@ sec export --for bob --out all.sec</pre></li>
     <h3>Locked with a password (no key swap)</h3>
     <ol>
       <li><b>[owner]</b> A password of at least 8 characters is always required; empty is refused and nothing is written.
-<pre class="block">sec export --password --out all.sec</pre></li>
+<pre class="block">sec export --password --out all.sec</pre>
+      The file can be imported for <b>15 minutes</b>, checked against the internet's time on both machines. If the other machine has no internet, add <code>--offline</code>: the machines' own clocks are used instead, which is weaker (a clock set back extends it).</li>
       <li>Send the password by a different channel than the file.</li>
       <li>On the receiving machine, <code>sec import all.sec</code> asks for it. With no terminal, set <code>SEC_PASSWORD</code>: keep it in sec and inject it.
 <pre class="block">sec import all.sec

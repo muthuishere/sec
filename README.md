@@ -31,7 +31,7 @@ sec sync DB_PW docker://api --install                      # …or a container /
 sec sync DB_PW ssh://web+docker://api                      # ssh in, then into a container (+podman://, +k8s://)
 sec sync DB_PW --from ssh://hetzner                        # …and back
 sec export --only DB_PW --for age1… --out x.sec            # another sec with no connection → sec import x.sec
-sec export --password --out all.sec                         # or locked with a password (never empty), no key swap
+sec export --password --out all.sec                         # or locked with a password (never empty), no key swap; sec import refuses it after 15 minutes (internet time; --offline: own clocks)
 sec export --password --format bitwarden --out bw.json     # other tools' formats: json yaml docker k8s bitwarden 1password keepassxc
 sec import export.csv --format 1password                   # …and back in from them
 sec remote status ssh://hetzner                            # sec there: version vs this one, vault y/n
@@ -161,7 +161,7 @@ run next — and a wrong usage prints the closest correct command.
   bundle, _ := v.Export(nil, otherVault.PublicKey())  // nil = every entry; same format as sec export --for
   otherVault.Import(bundle)
   bundle, _ = v.ExportWithPassword(nil, pw)          // or a password: never empty, 8+ characters
-  anyVault.ImportWithPassword(bundle, pw)            // same format as sec export --password
+  anyVault.ImportWithPassword(bundle, pw)            // same format as sec export --password; vault.ErrExpired after 15 minutes (ExportWithPasswordOffline: no connection)
   clean := vault.Redact(out, map[string]string{"API_KEY": key})
   ```
 

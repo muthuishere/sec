@@ -29,7 +29,12 @@ func Seal(recipient string, items []SharedItem) ([]byte, error) {
 
 // sealWith encrypts items, armored, to any age recipient (a public key or a password).
 func sealWith(r age.Recipient, items []SharedItem) ([]byte, error) {
-	plain, err := json.Marshal(items)
+	return sealPayload(r, items)
+}
+
+// sealPayload encrypts any JSON payload, armored, to an age recipient.
+func sealPayload(r age.Recipient, payload any) ([]byte, error) {
+	plain, err := json.Marshal(payload)
 	if err != nil {
 		return nil, err
 	}

@@ -495,7 +495,8 @@ sec remote uninstall WHERE --purge [--force] # owner at a real terminal; --force
     <p><b>Owner-only</b> (and denied to Claude by <code>Bash(sec export:*)</code>). Names go in
     <code>--only</code>, never as positionals.</p>
 <pre class="block">sec export --out FILE --for KEY|TARGET [--only A,B]   # sealed: only that vault can open it
-sec export --out FILE --password [--only A,B]         # locked with a password (never empty)
+sec export --out FILE --password [--only A,B]         # locked with a password (never empty), importable for 15 minutes
+sec export --out FILE --password --offline            # same, for an import with no internet
 sec export --out FILE --confirm [--only A,B]          # PLAINTEXT .env (0600)
 
 there:  sec id                                        # → age1…
@@ -519,8 +520,22 @@ them:  sec run DB_PW -- ./myapp                      # use it</pre>
     <p>When they have no sec key yet, lock the file with a password instead. Anyone with the password,
     and only them, can import it.</p>
 <pre class="block">you:   sec export --password --out all.sec           # type a password twice
-them:  sec import all.sec                            # asks for the password</pre>
+them:  sec import all.sec                            # asks for the password; within 15 minutes
+
+you:   sec export --password --offline --out all.sec # when they have no internet</pre>
     <ul>
+      <li><b>Valid for 15 minutes.</b> After that <code>sec import</code> refuses the file and imports
+        nothing; export it again. The limit is fixed and cannot be made longer. A password file made
+        before v0.11 has no expiry and is refused too.</li>
+      <li><b>Online by default.</b> Export and import both read the time from the internet (the
+        <code>Date</code> of an HTTPS response; nothing about your vault is sent), so setting a clock
+        back does not buy more time. With no connection both stop and say so.</li>
+      <li><b><code>--offline</code> is your choice, on export only.</b> The 15 minutes are then counted
+        on the two machines' own clocks and no connection is needed. It is weaker: whoever has the
+        file and the password can set their clock back and import it later.</li>
+      <li><b>What the limit is not.</b> sec enforces it, not the encryption. The file is standard age,
+        so another tool with the password can still open it. Delete the file after the import and
+        never reuse the password. For a file nobody else can ever open, use <code>--for</code>.</li>
       <li><b>Never without a password.</b> Empty, blank or under 8 characters is refused, and nothing
         is written. The two entries must match.</li>
       <li>Send the password on a different channel than the file. The file is only as strong as the
@@ -764,8 +779,9 @@ bundle, _ := alice.Export(nil, pub)        // nil = every entry, or []string{"AP
 names, _ := bob.Import(bundle)             // only bob's vault can open it
 
 // or with a password, no key swap (never empty; under 8 characters is refused)
-bundle, _ = alice.ExportWithPassword(nil, pw)
-names, _ = bob.ImportWithPassword(bundle, pw)   // vault.ErrWrongPassword on a wrong one</pre>
+bundle, _ = alice.ExportWithPassword(nil, pw)   // importable for 15 minutes, by the internet's time
+names, _ = bob.ImportWithPassword(bundle, pw)   // vault.ErrWrongPassword, ErrExpired, ErrNoNetTime
+bundle, _ = alice.ExportWithPasswordOffline(nil, pw)   // no connection: the machines' own clocks (weaker)</pre>
     <p>The bundles are the same as <a href="#export"><code>sec export --for</code> / <code>--password</code></a> write, so the CLI and
     the library read each other's.</p>
     <p><b>Not owner-gated.</b> <code>sec export</code> runs only for the owner at a terminal; the library's

@@ -14,7 +14,8 @@
 //	imported, err := otherVault.Import(bundle)
 //
 //	bundle, err := v.ExportWithPassword(nil, password)  // nil = every entry
-//	imported, err := anyVault.ImportWithPassword(bundle, password)
+//	imported, err := anyVault.ImportWithPassword(bundle, password)  // within 15 minutes, by the internet's time
+//	bundle, err := v.ExportWithPasswordOffline(nil, password)       // no connection: the machines' own clocks
 //
 // Every value is age-encrypted on disk, one file per entry, and old versions
 // are kept until purged. Export is always sealed, to a recipient's public key
@@ -59,6 +60,22 @@ var ErrNeedsPassword = store.ErrNeedsPassword
 // ErrWrongPassword is returned by ImportWithPassword when the password does
 // not open the bundle.
 var ErrWrongPassword = store.ErrWrongPassword
+
+// ErrExpired is returned by ImportWithPassword for a bundle older than
+// PasswordBundleTTL.
+var ErrExpired = store.ErrExpired
+
+// ErrNoNetTime is returned by ExportWithPassword and ImportWithPassword when
+// the time cannot be read from the internet.
+var ErrNoNetTime = store.ErrNoNetTime
+
+// ErrNoExpiry is returned by ImportWithPassword for a bundle that carries no
+// expiry (written by an older sec). Export it again.
+var ErrNoExpiry = store.ErrNoExpiry
+
+// PasswordBundleTTL is how long a password bundle can be imported after
+// ExportWithPassword made it: 15 minutes, a fixed maximum.
+const PasswordBundleTTL = store.PasswordBundleTTL
 
 // ErrExists is returned by Create when dir already holds a vault.
 var ErrExists = errors.New("already exists")
@@ -330,12 +347,28 @@ func (v *Vault) Export(names []string, recipient string) ([]byte, error) {
 // anyone given the password can import them, with no key exchange. A password
 // is always required: an empty, blank or short one (under
 // store.MinPasswordLen characters) is refused. No names means every entry.
+// The bundle can be imported for PasswordBundleTTL (15 minutes); after that
+// ImportWithPassword returns ErrExpired. The time is read from the internet
+// here and on import (ErrNoNetTime with no connection), so a clock set back
+// does not extend it; ExportWithPasswordOffline uses the machines' clocks.
 func (v *Vault) ExportWithPassword(names []string, password string) ([]byte, error) {
 	if err := store.CheckPassword(password); err != nil {
 		return nil, err
 	}
 	return v.export(names, "with", "password", func(items []store.SharedItem) ([]byte, error) {
 		return store.SealPassword(password, items)
+	})
+}
+
+// ExportWithPasswordOffline is ExportWithPassword for machines with no
+// connection: the 15 minutes are counted on this machine's clock and checked
+// against the importing machine's. Weaker: a clock set back there extends it.
+func (v *Vault) ExportWithPasswordOffline(names []string, password string) ([]byte, error) {
+	if err := store.CheckPassword(password); err != nil {
+		return nil, err
+	}
+	return v.export(names, "with", "password (offline)", func(items []store.SharedItem) ([]byte, error) {
+		return store.SealPasswordOffline(password, items)
 	})
 }
 
@@ -380,7 +413,7 @@ func (v *Vault) Import(bundle []byte) ([]string, error) {
 
 // ImportWithPassword opens a password-locked bundle (from ExportWithPassword
 // or `sec export --password`) and stores each entry. A wrong password returns
-// ErrWrongPassword.
+// ErrWrongPassword, a bundle older than PasswordBundleTTL ErrExpired.
 func (v *Vault) ImportWithPassword(bundle []byte, password string) ([]string, error) {
 	return v.importItems("password", func(*store.Store) ([]store.SharedItem, error) {
 		return store.OpenPassword(bundle, password)

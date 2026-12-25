@@ -284,10 +284,14 @@ func cmdExport(args []string) error {
 	out := fs.String("out", "", "output .env path (0600)")
 	only := fs.String("only", "", "comma-separated names (default all)")
 	forKey := fs.String("for", "", "seal for another sec (its `sec id` key, or a saved name) instead of writing plaintext")
-	password := fs.Bool("password", false, "lock with a password you type (twice); whoever has it runs: sec import FILE")
+	password := fs.Bool("password", false, "lock with a password you type (twice); whoever has it runs: sec import FILE, within 15 minutes by the internet's time")
 	format := fs.String("format", "", "write another tool's format: "+formatNames()+" (plaintext, needs --confirm; bitwarden also takes --password)")
+	offline := fs.Bool("offline", false, "with --password: count the 15 minutes on the machines' own clocks, for an import with no internet (weaker: a clock set back extends it)")
 	if _, err := parse(fs, args); err != nil {
 		return err
+	}
+	if *offline && (!*password || *format != "") {
+		return fmt.Errorf("--offline goes with sec export --password (a sec file): nothing else has a time limit")
 	}
 	modes := 0
 	for _, on := range []bool{*confirm, *forKey != "", *password} {
@@ -296,7 +300,7 @@ func cmdExport(args []string) error {
 		}
 	}
 	if *out == "" || modes != 1 {
-		return fmt.Errorf("usage: sec export --out FILE --for KEY [--only A,B]    sealed for another sec (it runs: sec import FILE)\n       sec export --out FILE --password [--only A,B]  locked with a password (it runs: sec import FILE)\n       sec export --out FILE --confirm [--only A,B]   plaintext .env  (owner-only)\n       sec export --out FILE --confirm --format F     plaintext in another tool's format (%s)\n       sec export --out FILE --password --format bitwarden   Bitwarden's password-protected .json\n  pick exactly one of --for, --password, --confirm", formatNames())
+		return fmt.Errorf("usage: sec export --out FILE --for KEY [--only A,B]    sealed for another sec (it runs: sec import FILE)\n       sec export --out FILE --password [--offline] [--only A,B]  locked with a password for 15 minutes for 15 minutes (it runs: sec import FILE)\n       sec export --out FILE --confirm [--only A,B]   plaintext .env  (owner-only)\n       sec export --out FILE --confirm --format F     plaintext in another tool's format (%s)\n       sec export --out FILE --password --format bitwarden   Bitwarden's password-protected .json\n  pick exactly one of --for, --password, --confirm", formatNames())
 	}
 	var fm exportfmt.Format
 	if *format != "" {
@@ -331,7 +335,7 @@ func cmdExport(args []string) error {
 		return exportFormat(s, names, fm, *password, *out)
 	}
 	if *password {
-		return exportPassword(s, names, *out)
+		return exportPassword(s, names, *out, *offline)
 	}
 	vals, err := s.Resolve(names)
 	if err != nil {

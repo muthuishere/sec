@@ -51,7 +51,10 @@ bundle, _ := alice.ExportWithPassword(nil, pw)   // pw from the program, never a
 names, _ := bob.ImportWithPassword(bundle, pw)   // vault.ErrWrongPassword on a wrong one
 ```
 
-`Import` of a password bundle returns `vault.ErrNeedsPassword`.
+`Import` of a password bundle returns `vault.ErrNeedsPassword`. A password bundle can be imported
+for `vault.PasswordBundleTTL` (15 minutes) by the internet's time (`vault.ErrNoNetTime` with no
+connection; `ExportWithPasswordOffline` uses the machines' own clocks instead); after that `ImportWithPassword` returns
+`vault.ErrExpired`, and `vault.ErrNoExpiry` for one written by an older sec.
 
 Same formats as `sec export --for` / `--password` and `sec import`, so the CLI and the library
 read each other's bundles. Library `Export` is **not** owner-gated like `sec export`: the program already holds the

@@ -37,11 +37,24 @@ When the other side has no sec key yet, or a key swap is too much:
 
 ```bash
 sec export --password --out all.sec      # owner; types a password twice (or SEC_PASSWORD)
+sec export --password --offline --out all.sec   # same, for an import with no internet
 sec import all.sec                       # them; asks for the password
 ```
 
 - A password is **always** required: empty, blank or under 8 characters is refused, and nothing
   is written.
+- The file is valid for **15 minutes**, a fixed maximum. After that `sec import` refuses it
+  ("expired: export it again") and imports nothing. A password file made by an older sec has no
+  expiry and is refused too.
+- **Online by default:** export and import both read the time from the internet (an HTTPS `Date`
+  header; nothing about the vault is sent), so a clock set back does not extend the 15 minutes.
+  With no connection both fail and say so; there is no silent fall back to the local clock.
+- **`--offline` (on export only):** the 15 minutes are counted on the two machines' own clocks,
+  which must roughly agree. No connection needed on either side. Weaker: a clock set back on the
+  importing machine extends it. The importer cannot switch a file to offline.
+- The expiry is enforced by sec, not by the cipher: the file is standard age, so another tool
+  with the password can still open it. Delete the file after the import, and never reuse the
+  password. For a file nobody else can ever open, use `--for`.
 - Send the password on a different channel than the file. The file is only as strong as the
   password; a key-sealed export (`--for`) is stronger.
 - No terminal (script, agent): the password comes from `SEC_PASSWORD`. Keep it in sec and inject
@@ -55,7 +68,7 @@ sec import all.sec                       # them; asks for the password
 
 ```bash
 sec export --confirm --format k8s --out secret.yaml       # owner; PLAINTEXT — kubectl apply, then delete
-sec export --password --format bitwarden --out bw.json    # Bitwarden's own password lock (never empty)
+sec export --password --format bitwarden --out bw.json    # Bitwarden's own password lock (never empty; does not expire)
 sec import bw.json --format bitwarden                     # asks for the password if locked
 sec import export.csv --format 1password                  # "Stripe key" → STRIPE_KEY
 ```
